@@ -1280,6 +1280,7 @@ def _rollout_sequential_env_batch(
     metrics_episodes = completed_episode_summaries if completed_episode_summaries else episode_summaries
 
     histogram = _phase_a_action_histogram(records)
+    adv_stats = _phase_advantage_stats(records)
     return {
         "records": records,
         "next_seed": int(seed + episode_serial),
@@ -1298,6 +1299,24 @@ def _rollout_sequential_env_batch(
         "rollout_phase0_refill_gain_mbps": _mean_summary(metrics_episodes, "phase0_refill_gain_mbps"),
         "rollout_phase0_refill_intercell_delta_over_noise": _mean_summary(
             metrics_episodes, "phase0_refill_intercell_delta_over_noise"
+        ),
+        "rollout_phase0_power_raw_mean": _mean_summary(metrics_episodes, "phase0_power_raw_mean"),
+        "rollout_phase0_power_requested_scale_mean": _mean_summary(
+            metrics_episodes, "phase0_power_requested_scale_mean"
+        ),
+        "rollout_phase0_power_effective_scale_mean": _mean_summary(
+            metrics_episodes, "phase0_power_effective_scale_mean"
+        ),
+        "rollout_phase0_power_effective_scale_std": _mean_summary(
+            metrics_episodes, "phase0_power_effective_scale_std"
+        ),
+        "rollout_phase0_power_clip_ratio": _mean_summary(metrics_episodes, "phase0_power_clip_ratio"),
+        "rollout_phase0_power_floor_hit_ratio": _mean_summary(
+            metrics_episodes, "phase0_power_floor_hit_ratio"
+        ),
+        "rollout_phase0_power_cap_hit_ratio": _mean_summary(metrics_episodes, "phase0_power_cap_hit_ratio"),
+        "rollout_phase0_power_request_vs_effective_l1_mean": _mean_summary(
+            metrics_episodes, "phase0_power_request_vs_effective_l1_mean"
         ),
         "rollout_final_blocked_users": _mean_summary(metrics_episodes, "final_blocked_users"),
         "rollout_phaseA_newly_blocked_users": _mean_summary(metrics_episodes, "phaseA_newly_blocked_users"),
@@ -1365,6 +1384,7 @@ def _rollout_sequential_env_batch(
             agent_count=agent_count,
         ),
         **histogram,
+        **adv_stats,
     }
 
 
@@ -1449,6 +1469,39 @@ def _phase_a_action_histogram(records: List[CleanStepRecord]) -> Dict[str, float
     }
 
 
+def _phase_advantage_stats(records: List[CleanStepRecord]) -> Dict[str, float]:
+    phase0_adv = np.asarray(
+        [float(record.advantage) for record in records if float(record.planning_phase) >= 0.5],
+        dtype=np.float32,
+    )
+    phasea_adv = np.asarray(
+        [float(record.advantage) for record in records if float(record.planning_phase) < 0.5],
+        dtype=np.float32,
+    )
+
+    def _stats(values: np.ndarray, prefix: str) -> Dict[str, float]:
+        if values.size <= 0:
+            return {
+                f"{prefix}_count": 0.0,
+                f"{prefix}_adv_mean": 0.0,
+                f"{prefix}_adv_std": 0.0,
+                f"{prefix}_adv_abs_mean": 0.0,
+                f"{prefix}_adv_positive_ratio": 0.0,
+            }
+        return {
+            f"{prefix}_count": float(values.size),
+            f"{prefix}_adv_mean": float(np.mean(values, dtype=np.float32)),
+            f"{prefix}_adv_std": float(np.std(values, dtype=np.float32)),
+            f"{prefix}_adv_abs_mean": float(np.mean(np.abs(values), dtype=np.float32)),
+            f"{prefix}_adv_positive_ratio": float(np.mean(values > 0.0, dtype=np.float32)),
+        }
+
+    out: Dict[str, float] = {}
+    out.update(_stats(phase0_adv, "phase0"))
+    out.update(_stats(phasea_adv, "phaseA"))
+    return out
+
+
 def _rollout_worker_collect(
     *,
     cfg: SRMAPPOConfig,
@@ -1517,6 +1570,7 @@ def _rollout(
     parallel_rollout_workers: int = 1,
     rollout_worker_device: str = "cpu",
     disable_parallel_rollout: bool = False,
+    executor: Optional[ProcessPoolExecutor] = None,
 ) -> Dict[str, object]:
     agent_count = int(len(envs[0].agent_ids))
     num_envs = int(len(envs))
@@ -1573,9 +1627,11 @@ def _rollout(
         for key, value in model.state_dict().items()
     }
     worker_results: List[RolloutWorkerResult] = []
-    with ProcessPoolExecutor(max_workers=worker_count) as executor:
+    owns_executor = executor is None
+    active_executor = executor if executor is not None else ProcessPoolExecutor(max_workers=worker_count)
+    try:
         futures = [
-            executor.submit(
+            active_executor.submit(
                 _rollout_worker_collect,
                 cfg=deepcopy(model.cfg),
                 model_state_dict=state_dict_cpu,
@@ -1594,6 +1650,9 @@ def _rollout(
         ]
         for future in futures:
             worker_results.append(future.result())
+    finally:
+        if owns_executor:
+            active_executor.shutdown(wait=True)
 
     merged_records: List[CleanStepRecord] = []
     merged_episodes: List[Dict[str, float]] = []
@@ -2098,6 +2157,7 @@ def run_clean_mappo(
         )
     interrupted = False
     last_completed_iteration = 0
+    persistent_rollout_executor: Optional[ProcessPoolExecutor] = None
     if resume_path is not None:
         payload = torch.load(str(resume_path), map_location=resolved_device, weights_only=False)
         if not isinstance(payload, dict):
@@ -2150,6 +2210,19 @@ def run_clean_mappo(
     else:
         history_jsonl_path.write_text("", encoding="utf-8")
     try:
+        use_persistent_parallel_rollout = (
+            not bool(getattr(cfg.training, "disable_parallel_rollout", False))
+            and int(max(getattr(cfg.training, "parallel_rollout_workers", 1), 1)) > 1
+            and int(max(cfg.training.num_rollout_envs, 1)) > 1
+        )
+        if use_persistent_parallel_rollout:
+            worker_count = int(
+                min(
+                    max(getattr(cfg.training, "parallel_rollout_workers", 1), 1),
+                    max(cfg.training.num_rollout_envs, 1),
+                )
+            )
+            persistent_rollout_executor = ProcessPoolExecutor(max_workers=worker_count)
         for iteration in range(int(start_iteration), int(max(iterations, 1)) + 1):
             iter_start = perf_counter()
             eval_wall_time = 0.0
@@ -2167,6 +2240,7 @@ def run_clean_mappo(
                 parallel_rollout_workers=int(max(getattr(cfg.training, "parallel_rollout_workers", 1), 1)),
                 rollout_worker_device=str(getattr(cfg.training, "rollout_worker_device", "cpu") or "cpu"),
                 disable_parallel_rollout=bool(getattr(cfg.training, "disable_parallel_rollout", False)),
+                executor=persistent_rollout_executor,
             )
             run_seed = int(rollout["next_seed"])
             rollout_wall_time = float(rollout.get("rollout_parallel_wall_time", 0.0) or 0.0)
@@ -2226,8 +2300,42 @@ def run_clean_mappo(
                 "rollout_phase0_refill_intercell_delta_over_noise": float(
                     rollout.get("rollout_phase0_refill_intercell_delta_over_noise", 0.0) or 0.0
                 ),
+                "rollout_phase0_power_raw_mean": float(rollout.get("rollout_phase0_power_raw_mean", 0.0) or 0.0),
+                "rollout_phase0_power_requested_scale_mean": float(
+                    rollout.get("rollout_phase0_power_requested_scale_mean", 0.0) or 0.0
+                ),
+                "rollout_phase0_power_effective_scale_mean": float(
+                    rollout.get("rollout_phase0_power_effective_scale_mean", 0.0) or 0.0
+                ),
+                "rollout_phase0_power_effective_scale_std": float(
+                    rollout.get("rollout_phase0_power_effective_scale_std", 0.0) or 0.0
+                ),
+                "rollout_phase0_power_clip_ratio": float(
+                    rollout.get("rollout_phase0_power_clip_ratio", 0.0) or 0.0
+                ),
+                "rollout_phase0_power_floor_hit_ratio": float(
+                    rollout.get("rollout_phase0_power_floor_hit_ratio", 0.0) or 0.0
+                ),
+                "rollout_phase0_power_cap_hit_ratio": float(
+                    rollout.get("rollout_phase0_power_cap_hit_ratio", 0.0) or 0.0
+                ),
+                "rollout_phase0_power_request_vs_effective_l1_mean": float(
+                    rollout.get("rollout_phase0_power_request_vs_effective_l1_mean", 0.0) or 0.0
+                ),
                 "rollout_final_blocked_users": float(rollout.get("rollout_final_blocked_users", 0.0) or 0.0),
                 "rollout_phaseA_newly_blocked_users": float(rollout.get("rollout_phaseA_newly_blocked_users", 0.0) or 0.0),
+                "rollout_phase0_adv_abs_mean": float(rollout.get("phase0_adv_abs_mean", 0.0) or 0.0),
+                "rollout_phase0_adv_std": float(rollout.get("phase0_adv_std", 0.0) or 0.0),
+                "rollout_phase0_adv_positive_ratio": float(
+                    rollout.get("phase0_adv_positive_ratio", 0.0) or 0.0
+                ),
+                "rollout_phase0_count": float(rollout.get("phase0_count", 0.0) or 0.0),
+                "rollout_phaseA_adv_abs_mean": float(rollout.get("phaseA_adv_abs_mean", 0.0) or 0.0),
+                "rollout_phaseA_adv_std": float(rollout.get("phaseA_adv_std", 0.0) or 0.0),
+                "rollout_phaseA_adv_positive_ratio": float(
+                    rollout.get("phaseA_adv_positive_ratio", 0.0) or 0.0
+                ),
+                "rollout_phaseA_count": float(rollout.get("phaseA_count", 0.0) or 0.0),
                 "rollout_embb_rate_ratio": float(rollout.get("rollout_embb_rate_ratio", 0.0) or 0.0),
                 "rollout_embb_jain_after": float(rollout.get("rollout_embb_jain_after", 0.0) or 0.0),
                 "rollout_embb_5th_percentile_after": float(rollout.get("rollout_embb_5th_percentile_after", 0.0) or 0.0),
@@ -2543,6 +2651,11 @@ def run_clean_mappo(
                 f"| ph0_blk={record.get('rollout_phase0_blocked_users', record.get('rollout_embb_blocked_users', 0.0)):.2f} "
                 f"| ph0_partial={record.get('rollout_phase0_partial_minrate_users', 0.0):.2f} "
                 f"| ph0_refill={record.get('rollout_phase0_refill_gain_mbps', 0.0):.2f} "
+                f"| ph0_pow(req/eff)={record.get('rollout_phase0_power_requested_scale_mean', 0.0):.3f}/"
+                f"{record.get('rollout_phase0_power_effective_scale_mean', 0.0):.3f} "
+                f"| ph0_pow_clip={record.get('rollout_phase0_power_clip_ratio', 0.0):.3f} "
+                f"| ph0_adv={record.get('rollout_phase0_adv_abs_mean', 0.0):.3f} "
+                f"| phA_adv={record.get('rollout_phaseA_adv_abs_mean', 0.0):.3f} "
                 f"| fin_blk={record.get('rollout_final_blocked_users', 0.0):.2f} "
                 f"| pi={record['policy_loss']:.4f} vf={record['value_loss']:.4f} ent={record['entropy']:.4f} "
                 f"| kl={record['approx_kl']:.5f} clip={record['clip_fraction']:.3f} ev={record['explained_variance']:.3f}"
@@ -2884,6 +2997,9 @@ def run_clean_mappo(
             f"saved {interrupt_path.name} and latest clean_history.json",
             flush=True,
         )
+    finally:
+        if persistent_rollout_executor is not None:
+            persistent_rollout_executor.shutdown(wait=True)
     if not interrupted:
         final_path = checkpoint_dir / f"{cfg.training.run_name}_clean_final.pt"
         _save_clean_checkpoint(

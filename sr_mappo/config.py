@@ -171,6 +171,10 @@ class RewardConfig:
     planning_phase0_partial_minrate_penalty_weight: float = 0.0
     planning_phase0_near_zero_user_penalty_weight: float = 0.0
     planning_phase0_near_zero_rate_ratio: float = 0.35
+    planning_phase0_safe_margin_ratio: float = 1.50
+    planning_phase0_safe_user_power_penalty_weight: float = 0.0
+    planning_phase0_safe_user_intercell_penalty_weight: float = 0.0
+    planning_phase0_selective_intercell_over_noise_normalizer: float = 1.0e4
     use_greedy_terminal_reference: bool = False
     greedy_terminal_reference_mode: str = "original"
 
@@ -326,6 +330,11 @@ class ShieldConfig:
     allow_mode_correction: bool = False
     force_overlay_when_better: bool = False
     force_overlay_utility_margin: float = 0.0
+    # Optional execution-time URLLC transmit-power cap (watts). When >0,
+    # modes whose minimum required power exceeds this cap are treated as
+    # infeasible by the shield, and execution is additionally clipped to this
+    # same bound inside the environment power projection path.
+    effective_urllc_power_cap_w: float = 0.0
 
 
 @dataclass
@@ -360,6 +369,7 @@ class EnvAdapterConfig:
     learn_phase0_embb_power: bool = True
     # Phase-0 eMBB power parameterization:
     # - "delta_scale": legacy per-RB residual scale around 1.0
+    # - "bounded_scale": direct per-RB scale in [embb_power_scale_min, embb_power_scale_max]
     # - "user_budget_weight": per-RB raw weight in [0,1], projected so that
     #   each eMBB user's total RB power stays within its user power budget
     phase0_embb_power_parameterization: str = "delta_scale"
@@ -367,6 +377,7 @@ class EnvAdapterConfig:
     # total transmit power fixed at its power limit and uses the per-RB power
     # head only to redistribute that fixed budget across the user's assigned RBs.
     phase0_fixed_total_user_power_split: bool = False
+    include_phase0_selective_power_obs: bool = False
     force_embb_owner_per_rb: bool = True
     # Debug: freeze Phase-0 owner learning to the baseline snapshot owner map.
     freeze_phase0_owner_to_snapshot: bool = False
@@ -483,6 +494,11 @@ class EnvAdapterConfig:
     # Optional report/compare override for user composition ratio.
     # < 0 disables override. [0,1] maps to URLLC user ratio in density scenario setup.
     urllc_user_ratio_override: float = -1.0
+    # Optional report/compare-time multiplicative scale on the baseline eMBB
+    # user power cap. This is applied in linear power domain when the env is
+    # built, before any per-RB equal split logic. Example: 0.8 means each
+    # baseline eMBB user budget becomes 0.8x of the original budget.
+    baseline_embb_power_cap_scale: float = 1.0
     # Report/debug option: keep topology association fixed across episodes for
     # the same environment instance (typically one load bucket in report sweep).
     freeze_association_across_episodes: bool = False
@@ -618,8 +634,8 @@ class EnvAdapterConfig:
     good_overlay_retention_threshold: float = 0.85
     good_overlay_intercell_ratio_to_local_min: float = 1.5
     # Compare-time greedy-only overlay gate. Set <= 0 to disable.
-    compare_greedy_overlay_retention_threshold: float = 0.95
-    compare_pure_superposition_overlay_retention_threshold: float = 0.90
+    compare_greedy_overlay_retention_threshold: float = 0.0
+    compare_pure_superposition_overlay_retention_threshold: float = 0.0
     # Supported snapshot builders:
     # - global_sumrate_only: Phase-0 pure aggregate eMBB sum-rate maximization
     # - global_throughput_consistent: throughput-oriented with extra consistency penalties

@@ -5,7 +5,7 @@ from typing import Dict, Iterable, Optional, Set
 import numpy as np
 
 from .config import SRMAPPOConfig
-from .types import MODE_KEEP, MODE_OVERLAY, AgentObservation, HybridAction, ShieldedAction
+from .types import MODE_KEEP, MODE_OVERLAY, MODE_PUNCTURE, AgentObservation, HybridAction, ShieldedAction
 
 
 class FeasibilityShield:
@@ -61,9 +61,10 @@ class FeasibilityShield:
 
         candidate = obs.candidates[packet_option - 1]
         mode_corrected = False
-        if not candidate.is_mode_feasible(mode):
-            if self.cfg.shield.allow_mode_correction and candidate.is_mode_feasible(candidate.best_mode):
-                mode = candidate.best_mode
+        if not self._is_effective_mode_feasible(candidate, mode):
+            corrected_mode = self._best_effective_mode(candidate)
+            if self.cfg.shield.allow_mode_correction and corrected_mode in (MODE_OVERLAY, MODE_PUNCTURE):
+                mode = corrected_mode
                 mode_corrected = True
             else:
                 fallback = self._fallback(
@@ -77,7 +78,7 @@ class FeasibilityShield:
         if (
             self.cfg.shield.force_overlay_when_better
             and mode != MODE_OVERLAY
-            and candidate.overlay_feasible
+            and self._is_effective_mode_feasible(candidate, MODE_OVERLAY)
         ):
             overlay_margin = float(candidate.overlay_utility - candidate.puncture_utility)
             if overlay_margin >= float(self.cfg.shield.force_overlay_utility_margin):
@@ -151,17 +152,18 @@ class FeasibilityShield:
             for option_idx, candidate in enumerate(obs.candidates, start=1):
                 if candidate.packet_id in blocked:
                     continue
-                if candidate.is_mode_feasible(candidate.best_mode):
+                fallback_mode = self._best_effective_mode(candidate)
+                if fallback_mode in (MODE_OVERLAY, MODE_PUNCTURE):
                     return ShieldedAction(
                         action=HybridAction(
-                            mode=candidate.best_mode,
+                            mode=fallback_mode,
                             packet_option=option_idx,
                             power_delta=0.0,
                             embb_owner_option=embb_owner_option,
                             embb_power_delta=embb_power_delta,
                         ),
                         candidate=candidate,
-                        utility=candidate.best_utility,
+                        utility=candidate.utility_for_mode(fallback_mode),
                         used_greedy_fallback=True,
                     )
 
@@ -177,3 +179,28 @@ class FeasibilityShield:
             utility=0.0,
             used_greedy_fallback=True,
         )
+
+    def _effective_power_cap_w(self) -> float:
+        return float(getattr(self.cfg.shield, "effective_urllc_power_cap_w", 0.0) or 0.0)
+
+    def _mode_within_effective_power_cap(self, candidate, mode: int) -> bool:
+        cap_w = self._effective_power_cap_w()
+        if cap_w <= 0.0 or mode not in (MODE_OVERLAY, MODE_PUNCTURE):
+            return True
+        required_power = float(candidate.required_power_for_mode(int(mode)))
+        return bool(required_power <= cap_w + 1.0e-12)
+
+    def _is_effective_mode_feasible(self, candidate, mode: int) -> bool:
+        if mode not in (MODE_OVERLAY, MODE_PUNCTURE):
+            return bool(mode == MODE_KEEP)
+        return bool(candidate.is_mode_feasible(int(mode)) and self._mode_within_effective_power_cap(candidate, int(mode)))
+
+    def _best_effective_mode(self, candidate) -> int:
+        feasible_modes = []
+        for mode in (MODE_OVERLAY, MODE_PUNCTURE):
+            if self._is_effective_mode_feasible(candidate, mode):
+                feasible_modes.append((float(candidate.utility_for_mode(mode)), int(mode)))
+        if not feasible_modes:
+            return MODE_KEEP
+        feasible_modes.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+        return int(feasible_modes[0][1])

@@ -178,7 +178,7 @@ class AlgorithmConfig:
         self.overload_penalty_weight = 3.0         # Utility penalty under heavy URLLC load
         self.admission_load_limit = 0.35           # Max URLLC occupancy ratio before aggressive rejection
         self.force_urllc_immediate_service = True  # Schedule every arrived URLLC packet if reliability-feasible
-        self.min_noma_gain_ratio = 1.05            # Require URLLC channel > eMBB channel (less strict)
+        self.min_noma_gain_ratio = 0.0             # Let reliability/SIC checks decide overlay feasibility
         self.embb_min_sic_snir_db = 2.0            # Minimum post-SIC eMBB SNIR
         self.power_refine_step = 0.15              # Local eMBB power search step
         self.power_refine_iterations = 2           # Local refinement rounds

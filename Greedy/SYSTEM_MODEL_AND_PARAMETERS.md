@@ -21,16 +21,16 @@ Core parameters:
 - `num_uavs = 3`
 - `num_embb_users = 6`
 - `num_urllc_users = 3`
-- `num_subcarriers = 20` (RBs per UAV)
+- `num_subcarriers = 12` (RBs per UAV)
 - `num_slots = 10`
-- `num_minislots = 8` per slot
-- `slot_duration = 1.0 ms`
+- `num_minislots = 7` per slot
+- `slot_duration = 0.25 ms`
 - `minislot_duration = slot_duration / num_minislots`
 
 Derived parameters:
 
-- `subcarrier_bw = bandwidth / num_subcarriers`
-- `channel_uses_per_minislot = round(subcarrier_bw * minislot_duration_s)`
+- `subcarrier_bw = bandwidth / num_subcarriers = 720 kHz`
+- `channel_uses_per_minislot = 12 subcarriers x 2 OFDM symbols = 24`
 - `noise_power` computed from thermal noise and noise figure
 
 ---
@@ -40,7 +40,8 @@ Derived parameters:
 From [config.py](/d:/URLLC_eMBB_Coexisting/Greedy/config.py), `SystemConfig`:
 
 - `carrier_frequency = 2.0e9 Hz`
-- `bandwidth = 10e6 Hz`
+- `bandwidth = 8.64e6 Hz`
+- `subcarrier_spacing = 60e3 Hz` (NR numerology `mu = 2`)
 - `noise_figure = 5 dB`
 
 Noise power:
@@ -176,7 +177,7 @@ Implementation uses:
 Key URLLC parameters:
 
 - `target_error_probability = 1e-5`
-- `packet_lengths = [120,150,180]` bits
+- `packet_lengths = [48,72,96]` bits
 
 ---
 
@@ -301,4 +302,3 @@ URLLC packets are admitted only if:
 
 - `decoding_error_probability <= target_error_probability`
 - optional overload penalty and utility threshold are satisfied
-

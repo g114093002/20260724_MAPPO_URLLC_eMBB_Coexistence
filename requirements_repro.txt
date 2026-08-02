@@ -1,0 +1,8 @@
+numpy==1.26.4
+scipy==1.11.3
+matplotlib==3.10.6
+tqdm==4.66.5
+
+# Original machine used torch 2.8.0+cu126.
+# Install the matching PyTorch build separately if needed, for example:
+# pip install torch==2.8.0+cu126 --index-url https://download.pytorch.org/whl/cu126

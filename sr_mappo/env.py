@@ -2367,16 +2367,54 @@ class SRMAPPOPhaseAEnv:
 
             if learn_phase0_embb_power:
                 if self._phase0_user_budget_weight_enabled():
+                    raw_weight_unclipped = float(action.embb_power_delta)
                     raw_weight = float(np.clip(action.embb_power_delta, 0.0, 1.0))
                     self.planning_embb_power_nonzero_count += int(raw_weight > 1e-3)
                     self.planning_embb_power_changed_count += int(abs(raw_weight - 0.5) > 1e-3)
+                    self.phase0_power_clip_count += int(abs(raw_weight - raw_weight_unclipped) > 1e-9)
+                    self.phase0_power_floor_hit_count += int(
+                        raw_weight <= 1.0e-9 and raw_weight_unclipped < raw_weight - 1e-9
+                    )
+                    self.phase0_power_cap_hit_count += int(
+                        raw_weight >= 1.0 - 1e-9 and raw_weight_unclipped > raw_weight + 1e-9
+                    )
                     positive_phase0_power_delta_norm_sum += max(raw_weight - 0.5, 0.0)
+                    if self.phase0_raw_power_action_per_uav_rb is not None:
+                        self.phase0_raw_power_action_per_uav_rb[uav_idx, rb] = raw_weight_unclipped
+                    if self.phase0_requested_power_scale_per_uav_rb is not None:
+                        self.phase0_requested_power_scale_per_uav_rb[uav_idx, rb] = raw_weight
                     self.embb_power_scale[uav_idx] = 1.0
                     if self.embb_power_scale_per_uav_rb is not None:
                         self.embb_power_scale_per_uav_rb[uav_idx, rb] = raw_weight
+                elif self._phase0_bounded_scale_enabled():
+                    raw_scale_unclipped = float(action.embb_power_delta)
+                    scale = float(np.clip(
+                        raw_scale_unclipped,
+                        self.rl_cfg.env.embb_power_scale_min,
+                        self.rl_cfg.env.embb_power_scale_max,
+                    ))
+                    self.planning_embb_power_nonzero_count += int(abs(scale - 1.0) > 1e-3)
+                    self.planning_embb_power_changed_count += int(abs(scale - 1.0) > 1e-3)
+                    self.phase0_power_clip_count += int(abs(scale - raw_scale_unclipped) > 1e-9)
+                    self.phase0_power_floor_hit_count += int(
+                        scale <= float(self.rl_cfg.env.embb_power_scale_min) + 1e-9 and raw_scale_unclipped < scale - 1e-9
+                    )
+                    self.phase0_power_cap_hit_count += int(
+                        scale >= float(self.rl_cfg.env.embb_power_scale_max) - 1e-9 and raw_scale_unclipped > scale + 1e-9
+                    )
+                    positive_phase0_power_delta_norm_sum += max(scale - 1.0, 0.0)
+                    if self.phase0_raw_power_action_per_uav_rb is not None:
+                        self.phase0_raw_power_action_per_uav_rb[uav_idx, rb] = raw_scale_unclipped
+                    if self.phase0_requested_power_scale_per_uav_rb is not None:
+                        self.phase0_requested_power_scale_per_uav_rb[uav_idx, rb] = scale
+                    self.embb_power_scale[uav_idx] = scale
+                    if self.embb_power_scale_per_uav_rb is not None:
+                        self.embb_power_scale_per_uav_rb[uav_idx, rb] = scale
                 else:
+                    raw_delta = float(action.embb_power_delta)
                     clipped_delta = float(np.clip(action.embb_power_delta, -1.0, 1.0))
-                    scale = 1.0 + self.rl_cfg.action.embb_power_delta_limit * clipped_delta
+                    requested_scale = 1.0 + self.rl_cfg.action.embb_power_delta_limit * clipped_delta
+                    scale = requested_scale
                     scale = float(np.clip(
                         scale,
                         self.rl_cfg.env.embb_power_scale_min,
@@ -2384,12 +2422,27 @@ class SRMAPPOPhaseAEnv:
                     ))
                     self.planning_embb_power_nonzero_count += int(abs(clipped_delta) > 1e-3)
                     self.planning_embb_power_changed_count += int(abs(scale - 1.0) > 1e-3)
+                    self.phase0_power_clip_count += int(abs(clipped_delta - raw_delta) > 1e-9)
+                    self.phase0_power_floor_hit_count += int(
+                        scale <= float(self.rl_cfg.env.embb_power_scale_min) + 1e-9 and requested_scale < scale - 1e-9
+                    )
+                    self.phase0_power_cap_hit_count += int(
+                        scale >= float(self.rl_cfg.env.embb_power_scale_max) - 1e-9 and requested_scale > scale + 1e-9
+                    )
                     positive_phase0_power_delta_norm_sum += max(clipped_delta, 0.0)
+                    if self.phase0_raw_power_action_per_uav_rb is not None:
+                        self.phase0_raw_power_action_per_uav_rb[uav_idx, rb] = raw_delta
+                    if self.phase0_requested_power_scale_per_uav_rb is not None:
+                        self.phase0_requested_power_scale_per_uav_rb[uav_idx, rb] = scale
                     self.embb_power_scale[uav_idx] = scale
                     if self.embb_power_scale_per_uav_rb is not None:
                         self.embb_power_scale_per_uav_rb[uav_idx, rb] = scale
             else:
                 self.embb_power_scale[uav_idx] = 1.0
+                if self.phase0_raw_power_action_per_uav_rb is not None:
+                    self.phase0_raw_power_action_per_uav_rb[uav_idx, rb] = 0.0
+                if self.phase0_requested_power_scale_per_uav_rb is not None:
+                    self.phase0_requested_power_scale_per_uav_rb[uav_idx, rb] = 1.0
                 if self.embb_power_scale_per_uav_rb is not None:
                     self.embb_power_scale_per_uav_rb[uav_idx, rb] = 1.0
 
@@ -2406,6 +2459,8 @@ class SRMAPPOPhaseAEnv:
         projected_total_power = 0.0
         planning_phase0_total_power_penalty = 0.0
         planning_phase0_positive_power_penalty = 0.0
+        planning_phase0_safe_user_power_penalty = 0.0
+        planning_phase0_safe_user_intercell_penalty = 0.0
         phase0_baseline_power_penalty = 0.0
         planning_rate_delta_ratio = 0.0
         planning_rate_reference_scale = 0.0
@@ -2503,6 +2558,56 @@ class SRMAPPOPhaseAEnv:
                     planning_reward_terms["planning_phase0_near_zero_user_penalty"] = float(
                         -planning_near_zero_penalty_weight * near_zero_count
                     )
+                current_owner = int(self.owner_per_uav_rb[uav_idx, rb]) if self.owner_per_uav_rb is not None else -1
+                if current_owner >= 0 and current_owner < projected_rates.size:
+                    safe_margin_ratio = float(
+                        getattr(self.rl_cfg.reward, "planning_phase0_safe_margin_ratio", 1.50) or 1.50
+                    )
+                    safe_surplus = float(
+                        max(projected_rates[current_owner] / max(min_rate_phase0, 1.0e-9) - safe_margin_ratio, 0.0)
+                    )
+                    if safe_surplus > 0.0:
+                        _gain, current_per_rb_power, _rate = self._planning_owner_summary(uav_idx, rb, current_owner)
+                        current_power_norm = float(
+                            np.clip(current_per_rb_power / max(self.algo_cfg.power_upper_bound, 1.0e-12), 0.0, 1.5)
+                        )
+                        safe_surplus = float(np.clip(safe_surplus, 0.0, 2.0))
+                        safe_power_weight = float(
+                            getattr(self.rl_cfg.reward, "planning_phase0_safe_user_power_penalty_weight", 0.0) or 0.0
+                        )
+                        if safe_power_weight > 0.0:
+                            planning_phase0_safe_user_power_penalty = (
+                                safe_power_weight * safe_surplus * current_power_norm
+                            )
+                            planning_reward_terms["planning_phase0_safe_user_power_penalty"] = float(
+                                -planning_phase0_safe_user_power_penalty
+                            )
+                        safe_inter_weight = float(
+                            getattr(self.rl_cfg.reward, "planning_phase0_safe_user_intercell_penalty_weight", 0.0) or 0.0
+                        )
+                        if safe_inter_weight > 0.0:
+                            outgoing_inter_over_noise = self._phase0_cell_outgoing_intercell_over_noise(
+                                uav_idx,
+                                rb,
+                                owner_per_uav_rb=self.owner_per_uav_rb,
+                                power_scale_per_uav_rb=self.embb_power_scale_per_uav_rb,
+                            )
+                            safe_inter_norm = float(
+                                getattr(
+                                    self.rl_cfg.reward,
+                                    "planning_phase0_selective_intercell_over_noise_normalizer",
+                                    1.0e4,
+                                ) or 1.0e4
+                            )
+                            planning_phase0_safe_user_intercell_penalty = (
+                                safe_inter_weight
+                                * safe_surplus
+                                * outgoing_inter_over_noise
+                                / max(safe_inter_norm, 1.0e-9)
+                            )
+                            planning_reward_terms["planning_phase0_safe_user_intercell_penalty"] = float(
+                                -planning_phase0_safe_user_intercell_penalty
+                            )
             if planning_intercell_penalty_weight > 0.0:
                 intercell_over_noise = float(
                     self._phase0_mean_intercell_power_for_owner_map(
@@ -4145,6 +4250,14 @@ class SRMAPPOPhaseAEnv:
             (self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers),
             dtype=float,
         )
+        self.phase0_raw_power_action_per_uav_rb = np.zeros(
+            (self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers),
+            dtype=float,
+        )
+        self.phase0_requested_power_scale_per_uav_rb = np.ones(
+            (self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers),
+            dtype=float,
+        )
         self.planning_prev_total_rate = 0.0
 
         if self.rl_cfg.env.learn_embb_baseline:
@@ -4617,6 +4730,14 @@ class SRMAPPOPhaseAEnv:
             (self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers),
             dtype=float,
         )
+        self.phase0_raw_power_action_per_uav_rb = np.zeros(
+            (self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers),
+            dtype=float,
+        )
+        self.phase0_requested_power_scale_per_uav_rb = np.ones(
+            (self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers),
+            dtype=float,
+        )
         self.phase0_raw_owner_per_uav_rb = np.full(
             (self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers),
             -1,
@@ -4746,6 +4867,9 @@ class SRMAPPOPhaseAEnv:
         self.phase0_owner_effective_rate_gain_count = 0
         self.planning_embb_power_nonzero_count = 0
         self.planning_embb_power_changed_count = 0
+        self.phase0_power_clip_count = 0
+        self.phase0_power_floor_hit_count = 0
+        self.phase0_power_cap_hit_count = 0
         self.planning_owner_rewrite_count = 0
         self.planning_owner_rate_floor_violation_count = 0
         self.planning_owner_power_ceiling_violation_count = 0
@@ -4819,6 +4943,20 @@ class SRMAPPOPhaseAEnv:
         self.planning_projected_metric_count = 0
         self.phase_a_total_decisions = 0
         # Phase-A per-load debug counters (for diagnosing admission collapse / feasibility bottlenecks).
+        self.phase_a_raw_candidate_total = 0
+        self.phase_a_raw_feasible_overlay_candidate_total = 0
+        self.phase_a_raw_feasible_puncture_candidate_total = 0
+        self.phase_a_raw_overlay_loss_sum = 0.0
+        self.phase_a_raw_overlay_loss_count = 0
+        self.phase_a_raw_puncture_loss_sum = 0.0
+        self.phase_a_raw_puncture_loss_count = 0
+        self.phase_a_subset_candidate_total = 0
+        self.phase_a_subset_feasible_overlay_candidate_total = 0
+        self.phase_a_subset_feasible_puncture_candidate_total = 0
+        self.phase_a_subset_overlay_loss_sum = 0.0
+        self.phase_a_subset_overlay_loss_count = 0
+        self.phase_a_subset_puncture_loss_sum = 0.0
+        self.phase_a_subset_puncture_loss_count = 0
         self.phase_a_candidate_total = 0
         self.phase_a_feasible_overlay_candidate_total = 0
         self.phase_a_feasible_puncture_candidate_total = 0
@@ -5760,11 +5898,23 @@ class SRMAPPOPhaseAEnv:
             and getattr(self.rl_cfg.env, "phase0_fixed_total_user_power_split", False)
         )
 
+    def _phase0_embb_power_parameterization(self) -> str:
+        return str(
+            getattr(self.rl_cfg.env, "phase0_embb_power_parameterization", "delta_scale") or "delta_scale"
+        ).strip().lower()
+
     def _phase0_user_budget_weight_enabled(self) -> bool:
-        mode = str(getattr(self.rl_cfg.env, "phase0_embb_power_parameterization", "delta_scale") or "delta_scale").strip().lower()
+        mode = self._phase0_embb_power_parameterization()
         return bool(
             getattr(self.rl_cfg.env, "learn_phase0_embb_power", True)
             and mode == "user_budget_weight"
+        )
+
+    def _phase0_bounded_scale_enabled(self) -> bool:
+        mode = self._phase0_embb_power_parameterization()
+        return bool(
+            getattr(self.rl_cfg.env, "learn_phase0_embb_power", True)
+            and mode == "bounded_scale"
         )
 
     def _effective_phase0_power_scale_per_uav_rb(
@@ -6899,11 +7049,39 @@ class SRMAPPOPhaseAEnv:
                     _obs_agent_accounted = 0.0
                     uav_idx, rb = self._agent_index_map[agent_id]
                     raw_candidates = candidates_by_rb[rb][uav_idx]
+                    self.phase_a_raw_candidate_total += int(len(raw_candidates))
+                    self.phase_a_raw_feasible_overlay_candidate_total += int(
+                        sum(int(bool(candidate.overlay_feasible)) for candidate in raw_candidates)
+                    )
+                    self.phase_a_raw_feasible_puncture_candidate_total += int(
+                        sum(int(bool(candidate.puncture_feasible)) for candidate in raw_candidates)
+                    )
+                    for candidate in raw_candidates:
+                        if bool(candidate.overlay_feasible):
+                            self.phase_a_raw_overlay_loss_sum += float(candidate.overlay_loss)
+                            self.phase_a_raw_overlay_loss_count += 1
+                        if bool(candidate.puncture_feasible):
+                            self.phase_a_raw_puncture_loss_sum += float(candidate.puncture_loss)
+                            self.phase_a_raw_puncture_loss_count += 1
                     _t_obs_select = perf_counter()
                     candidates = self._select_candidate_subset(raw_candidates, minislot, uav_idx)
                     _obs_select_elapsed = float(perf_counter() - _t_obs_select)
                     self.profile_obs_select_sec += _obs_select_elapsed
                     _obs_agent_accounted += _obs_select_elapsed
+                    self.phase_a_subset_candidate_total += int(len(candidates))
+                    self.phase_a_subset_feasible_overlay_candidate_total += int(
+                        sum(int(bool(candidate.overlay_feasible)) for candidate in candidates)
+                    )
+                    self.phase_a_subset_feasible_puncture_candidate_total += int(
+                        sum(int(bool(candidate.puncture_feasible)) for candidate in candidates)
+                    )
+                    for candidate in candidates:
+                        if bool(candidate.overlay_feasible):
+                            self.phase_a_subset_overlay_loss_sum += float(candidate.overlay_loss)
+                            self.phase_a_subset_overlay_loss_count += 1
+                        if bool(candidate.puncture_feasible):
+                            self.phase_a_subset_puncture_loss_sum += float(candidate.puncture_loss)
+                            self.phase_a_subset_puncture_loss_count += 1
                     greedy_candidate = None
                     greedy_mode = MODE_KEEP
                     greedy_utility = 0.0
@@ -7019,11 +7197,40 @@ class SRMAPPOPhaseAEnv:
             for uav_idx, agent_id in enumerate(self.agent_ids):
                 _t_obs_agent_loop = perf_counter()
                 _obs_agent_accounted = 0.0
+                raw_candidates = raw_candidates_by_uav[uav_idx]
+                self.phase_a_raw_candidate_total += int(len(raw_candidates))
+                self.phase_a_raw_feasible_overlay_candidate_total += int(
+                    sum(int(bool(candidate.overlay_feasible)) for candidate in raw_candidates)
+                )
+                self.phase_a_raw_feasible_puncture_candidate_total += int(
+                    sum(int(bool(candidate.puncture_feasible)) for candidate in raw_candidates)
+                )
+                for candidate in raw_candidates:
+                    if bool(candidate.overlay_feasible):
+                        self.phase_a_raw_overlay_loss_sum += float(candidate.overlay_loss)
+                        self.phase_a_raw_overlay_loss_count += 1
+                    if bool(candidate.puncture_feasible):
+                        self.phase_a_raw_puncture_loss_sum += float(candidate.puncture_loss)
+                        self.phase_a_raw_puncture_loss_count += 1
                 _t_obs_select = perf_counter()
-                candidates = self._select_candidate_subset(raw_candidates_by_uav[uav_idx], minislot, uav_idx)
+                candidates = self._select_candidate_subset(raw_candidates, minislot, uav_idx)
                 _obs_select_elapsed = float(perf_counter() - _t_obs_select)
                 self.profile_obs_select_sec += _obs_select_elapsed
                 _obs_agent_accounted += _obs_select_elapsed
+                self.phase_a_subset_candidate_total += int(len(candidates))
+                self.phase_a_subset_feasible_overlay_candidate_total += int(
+                    sum(int(bool(candidate.overlay_feasible)) for candidate in candidates)
+                )
+                self.phase_a_subset_feasible_puncture_candidate_total += int(
+                    sum(int(bool(candidate.puncture_feasible)) for candidate in candidates)
+                )
+                for candidate in candidates:
+                    if bool(candidate.overlay_feasible):
+                        self.phase_a_subset_overlay_loss_sum += float(candidate.overlay_loss)
+                        self.phase_a_subset_overlay_loss_count += 1
+                    if bool(candidate.puncture_feasible):
+                        self.phase_a_subset_puncture_loss_sum += float(candidate.puncture_loss)
+                        self.phase_a_subset_puncture_loss_count += 1
                 greedy_candidate = None
                 greedy_mode = MODE_KEEP
                 greedy_utility = 0.0
@@ -7251,11 +7458,56 @@ class SRMAPPOPhaseAEnv:
     def _phase0_power_coupling_obs_enabled(self) -> bool:
         return bool(self._phase0_user_budget_weight_enabled())
 
+    def _phase0_selective_power_obs_enabled(self) -> bool:
+        return bool(getattr(self.rl_cfg.env, "include_phase0_selective_power_obs", False))
+
     def _phase0_power_coupling_base_obs_dim(self) -> int:
         return 3 if self._phase0_power_coupling_obs_enabled() else 0
 
     def _phase0_power_coupling_candidate_obs_dim(self) -> int:
         return 2 if self._phase0_power_coupling_obs_enabled() else 0
+
+    def _phase0_selective_power_base_obs_dim(self) -> int:
+        return 4 if self._phase0_selective_power_obs_enabled() else 0
+
+    def _phase0_cell_outgoing_intercell_over_noise(
+        self,
+        uav_idx: int,
+        rb: int,
+        *,
+        owner_per_uav_rb: Optional[np.ndarray] = None,
+        power_scale_per_uav_rb: Optional[np.ndarray] = None,
+    ) -> float:
+        owner_map = self.owner_per_uav_rb if owner_per_uav_rb is None else owner_per_uav_rb
+        if owner_map is None:
+            return 0.0
+        owner_arr = np.asarray(owner_map, dtype=int)
+        if owner_arr.ndim != 2:
+            return 0.0
+        if uav_idx < 0 or uav_idx >= owner_arr.shape[0] or rb < 0 or rb >= owner_arr.shape[1]:
+            return 0.0
+        owner = int(owner_arr[uav_idx, rb])
+        if owner < 0 or owner >= int(self.sys_cfg.num_embb_users):
+            return 0.0
+        scale_arr = self._effective_phase0_power_scale_per_uav_rb(
+            owner_per_uav_rb=owner_arr,
+            power_scale_per_uav_rb=power_scale_per_uav_rb,
+        )
+        tx_power = float(self.allocator._get_embb_per_rb_power(owner))
+        if scale_arr is not None and scale_arr.shape == owner_arr.shape:
+            tx_power *= float(scale_arr[uav_idx, rb])
+        embb_idx = int(self.sys_cfg.num_urllc_users + owner)
+        total = 0.0
+        victims = 0
+        for victim_uav in range(int(self.sys_cfg.num_uavs)):
+            if victim_uav == int(uav_idx):
+                continue
+            gain = float(self.channel_gains_mag_sq[embb_idx, victim_uav, rb])
+            total += float(tx_power * gain)
+            victims += 1
+        if victims <= 0:
+            return 0.0
+        return float((total / victims) / max(float(self.sys_cfg.noise_power), 1.0e-15))
 
     def _build_planning_local_obs(self, uav_idx: int, rb: int) -> np.ndarray:
         progress = self.planning_index / max(len(self._embb_plan_schedule) - 1, 1)
@@ -7313,6 +7565,41 @@ class SRMAPPOPhaseAEnv:
                 owner_raw_weight_sum / max(self.sys_cfg.num_subcarriers, 1),
                 owner_power_utilization_ratio,
                 owner_assigned_rbs / max(self.sys_cfg.num_uavs * self.sys_cfg.num_subcarriers, 1),
+            ])
+        if self._phase0_selective_power_obs_enabled():
+            selective_inter_norm = float(
+                getattr(self.rl_cfg.reward, "planning_phase0_selective_intercell_over_noise_normalizer", 1.0e4) or 1.0e4
+            )
+            owner_rate_ratio = 0.0
+            owner_per_rb_power_norm = 0.0
+            owner_assigned_ratio = 0.0
+            if owner >= 0:
+                _gain, owner_per_rb_power, _rate = self._planning_owner_summary(uav_idx, rb, owner)
+                owner_per_rb_power_norm = float(owner_per_rb_power / max(self.algo_cfg.power_upper_bound, 1.0e-12))
+                owner_assigned_count = int(np.sum(self.owner_per_uav_rb[uav_idx, :] == owner)) if self.owner_per_uav_rb is not None else 0
+                owner_assigned_ratio = float(owner_assigned_count / max(self.sys_cfg.num_subcarriers, 1))
+                if min_rate > 0.0:
+                    owner_projection = self._project_embb_baseline_from_owner_map(
+                        self.owner_per_uav_rb,
+                        self.embb_power_scale_per_uav_rb,
+                    )
+                    owner_rates = np.asarray(
+                        owner_projection.get("rates", np.zeros(int(self.sys_cfg.num_embb_users), dtype=float)),
+                        dtype=float,
+                    )
+                    if 0 <= owner < owner_rates.size:
+                        owner_rate_ratio = float(owner_rates[owner] / max(min_rate, 1.0e-9))
+            current_outgoing_inter = self._phase0_cell_outgoing_intercell_over_noise(
+                uav_idx,
+                rb,
+                owner_per_uav_rb=self.owner_per_uav_rb,
+                power_scale_per_uav_rb=self.embb_power_scale_per_uav_rb,
+            )
+            features.extend([
+                float(np.clip(current_outgoing_inter / max(selective_inter_norm, 1.0e-9), 0.0, 4.0)),
+                float(np.clip(owner_rate_ratio, 0.0, 4.0)),
+                float(np.clip(owner_per_rb_power_norm, 0.0, 1.5)),
+                float(np.clip(owner_assigned_ratio, 0.0, 1.0)),
             ])
         if self._global_embb_health_obs_dim() > 0:
             # Planning-phase does not yet have Phase-A coexistence damage, so
@@ -8402,6 +8689,11 @@ class SRMAPPOPhaseAEnv:
             # Keep the shared actor schema aligned with Phase-0, where these
             # slots carry owner-level power-coupling features.
             features.extend([0.0, 0.0, 0.0])
+        if self._phase0_selective_power_obs_enabled():
+            # Phase-A does not use the Phase-0 selective power descriptors,
+            # but we keep zero placeholders so the shared encoder sees a
+            # consistent input shape across phases.
+            features.extend([0.0, 0.0, 0.0, 0.0])
         if self._global_embb_health_obs_dim() > 0:
             features.extend([
                 float(global_health.get("retention_ratio", 0.0)),
@@ -8768,6 +9060,7 @@ class SRMAPPOPhaseAEnv:
             cause_no_overlay_owner_available = False
             cause_overlay_reliability_failed = False
             cause_overlay_sic_failed = False
+            overlay_search_trace: List[Dict[str, object]] = []
             owners_iter = owner_static
             if max_overlay_owners > 0 and len(owner_static) > max_overlay_owners:
                 # Cheap prescore for debug speed: prioritize owners with stronger local eMBB signal.
@@ -8790,6 +9083,23 @@ class SRMAPPOPhaseAEnv:
                     pre_sic_candidate_db < (self.algo_cfg.embb_min_sic_snir_db - sic_pairing_prior_margin_db)
                 )
                 if sic_pairing_prior_enabled and (prior_gain_fail or prior_sic_fail):
+                    overlay_search_trace.append(
+                        {
+                            "owner_id": int(overlay_owner),
+                            "embb_user_idx": int(embb_user_idx),
+                            "embb_per_rb_power": float(embb_per_rb_power),
+                            "embb_gain": float(embb_gain),
+                            "urllc_gain": float(urllc_gain),
+                            "pre_sic_candidate_db": float(pre_sic_candidate_db),
+                            "gain_ratio": float(local_gain_ratio),
+                            "prior_gain_fail": bool(prior_gain_fail),
+                            "prior_sic_fail": bool(prior_sic_fail),
+                            "skipped_by_sic_pairing_prior": True,
+                            "selected_as_best": False,
+                            "final_overlay_feasible_local": False,
+                            "first_failed_gate": "sic_pairing_prior",
+                        }
+                    )
                     self.sic_prior_owner_blocked_total += 1
                     self.sic_prior_owner_blocked_mode_fail_total += int(prior_gain_fail or prior_sic_fail)
                     continue
@@ -8801,6 +9111,24 @@ class SRMAPPOPhaseAEnv:
                     )
                 )
                 if local_gain_ratio < local_min_gain_ratio:
+                    overlay_search_trace.append(
+                        {
+                            "owner_id": int(overlay_owner),
+                            "embb_user_idx": int(embb_user_idx),
+                            "embb_per_rb_power": float(embb_per_rb_power),
+                            "embb_gain": float(embb_gain),
+                            "urllc_gain": float(urllc_gain),
+                            "pre_sic_candidate_db": float(pre_sic_candidate_db),
+                            "gain_ratio": float(local_gain_ratio),
+                            "local_min_gain_ratio": float(local_min_gain_ratio),
+                            "prior_gain_fail": bool(prior_gain_fail),
+                            "prior_sic_fail": bool(prior_sic_fail),
+                            "skipped_by_sic_pairing_prior": False,
+                            "selected_as_best": False,
+                            "final_overlay_feasible_local": False,
+                            "first_failed_gate": "gain_ratio",
+                        }
+                    )
                     continue
 
                 gain_ratio_ok_found = True
@@ -8848,6 +9176,51 @@ class SRMAPPOPhaseAEnv:
                     overlay_reliability_local >= overlay_rel_target and
                     post_sic_snir_local >= min_post_sic
                 )
+                owner_trace = {
+                    "owner_id": int(overlay_owner),
+                    "embb_user_idx": int(embb_user_idx),
+                    "embb_per_rb_power": float(embb_per_rb_power),
+                    "embb_gain": float(embb_gain),
+                    "urllc_gain": float(urllc_gain),
+                    "noise_power": float(self.sys_cfg.noise_power),
+                    "local_noma_interference": float(local_noma_interference),
+                    "intercell_noma_local": float(intercell_noma_local),
+                    "noma_interference_local": float(noma_interference_local),
+                    "pre_sic_candidate_db": float(pre_sic_candidate_db),
+                    "gain_ratio": float(local_gain_ratio),
+                    "local_min_gain_ratio": float(local_min_gain_ratio),
+                    "overlay_power_local": float(overlay_power_local),
+                    "overlay_signal_power_local": float(overlay_power_local * urllc_gain),
+                    "overlay_snir_local": float(overlay_snir_local),
+                    "overlay_error_local": float(overlay_error_local),
+                    "overlay_reliability_local": float(overlay_reliability_local),
+                    "overlay_rel_target": float(overlay_rel_target),
+                    "overlay_reliability_margin": float(overlay_reliability_local - overlay_rel_target),
+                    "post_sic_snir_local": float(post_sic_snir_local),
+                    "min_post_sic": float(min_post_sic),
+                    "post_sic_margin": float(post_sic_snir_local - min_post_sic),
+                    "overlay_no_intercell_feasible_local": False,
+                    "overlay_power_no_intercell": 0.0,
+                    "overlay_snir_no_intercell": 0.0,
+                    "overlay_error_no_intercell": 1.0,
+                    "post_sic_no_intercell": 0.0,
+                    "base_embb_snir": 0.0,
+                    "base_rate_local": 0.0,
+                    "overlay_retention_local": 0.0,
+                    "overlay_loss_local": 0.0,
+                    "overlay_utility_local": 0.0,
+                    "retained_rate_local": 0.0,
+                    "puncture_retained_rate": 0.0,
+                    "overlay_margin": 0.0,
+                    "retention_gap": 0.0,
+                    "ratio_gap": 0.0,
+                    "margin_gap": 0.0,
+                    "allow_negative_overlay_margin": bool(self.rl_cfg.env.allow_negative_overlay_margin),
+                    "enforce_throughput_positive_overlay": bool(self.rl_cfg.env.enforce_throughput_positive_overlay),
+                    "final_overlay_feasible_local": bool(overlay_feasible_local),
+                    "selected_as_best": False,
+                    "first_failed_gate": None,
+                }
                 cause_overlay_reliability_failed = (
                     cause_overlay_reliability_failed
                     or (overlay_reliability_local < overlay_rel_target)
@@ -8883,6 +9256,12 @@ class SRMAPPOPhaseAEnv:
                     (1.0 - overlay_error_no_intercell) >= overlay_rel_target and
                     post_sic_no_intercell >= min_post_sic
                 )
+                owner_trace["overlay_no_intercell_feasible_local"] = bool(overlay_no_intercell_feasible_local)
+                owner_trace["overlay_power_no_intercell"] = float(overlay_power_no_intercell)
+                owner_trace["overlay_signal_power_no_intercell"] = float(overlay_power_no_intercell * urllc_gain)
+                owner_trace["overlay_snir_no_intercell"] = float(overlay_snir_no_intercell)
+                owner_trace["overlay_error_no_intercell"] = float(overlay_error_no_intercell)
+                owner_trace["post_sic_no_intercell"] = float(post_sic_no_intercell)
 
                 cause_required_power_exceeds_budget = (
                     cause_required_power_exceeds_budget or
@@ -8921,6 +9300,8 @@ class SRMAPPOPhaseAEnv:
                     base_embb_snir,
                     self.sys_cfg.subcarrier_bw,
                 ) / max(self.sys_cfg.num_minislots, 1)
+                owner_trace["base_embb_snir"] = float(base_embb_snir)
+                owner_trace["base_rate_local"] = float(base_rate_local)
                 overlay_retention_local = min(
                     0.95,
                     max(
@@ -8944,21 +9325,40 @@ class SRMAPPOPhaseAEnv:
                 ratio_gap = max(self.rl_cfg.env.min_overlay_retained_rate_ratio - (retained_rate_local / max(base_rate_local, 1e-12)), 0.0)
                 puncture_retained_rate = max(base_rate_local - puncture_loss, 0.0)
                 margin_gap = max(puncture_retained_rate - retained_rate_local, 0.0)
+                owner_trace["overlay_retention_local"] = float(overlay_retention_local)
+                owner_trace["overlay_loss_local"] = float(overlay_loss_local)
+                owner_trace["overlay_utility_local"] = float(overlay_utility_local)
+                owner_trace["retained_rate_local"] = float(retained_rate_local)
+                owner_trace["puncture_retained_rate"] = float(puncture_retained_rate)
+                owner_trace["overlay_margin"] = float(retained_rate_local - puncture_retained_rate)
+                owner_trace["retention_gap"] = float(retention_gap)
+                owner_trace["ratio_gap"] = float(ratio_gap)
+                owner_trace["margin_gap"] = float(margin_gap)
                 overlay_utility_local -= (
                     self.rl_cfg.env.soft_overlay_retention_penalty * retention_gap
                     + self.rl_cfg.env.soft_overlay_ratio_penalty * ratio_gap
                     + self.rl_cfg.env.soft_overlay_margin_penalty * margin_gap / max(base_rate_local, 1e-12)
                 )
+                owner_trace["overlay_utility_local"] = float(overlay_utility_local)
                 if overlay_retention_local + 1.0e-12 < float(self.rl_cfg.env.min_overlay_retention):
                     overlay_feasible_local = False
                     cause_overlay_retention_gate_blocked = True
+                    owner_trace["final_overlay_feasible_local"] = False
+                    owner_trace["first_failed_gate"] = "retention"
+                    overlay_search_trace.append(owner_trace)
                     continue
                 if not self.rl_cfg.env.allow_negative_overlay_margin and retained_rate_local <= puncture_retained_rate:
                     cause_overlay_margin_blocked = True
+                    owner_trace["final_overlay_feasible_local"] = False
+                    owner_trace["first_failed_gate"] = "negative_margin"
+                    overlay_search_trace.append(owner_trace)
                     continue
                 if self.rl_cfg.env.enforce_throughput_positive_overlay and retained_rate_local <= puncture_retained_rate:
                     overlay_feasible_local = False
                     cause_overlay_positive_gate_blocked = True
+                    owner_trace["final_overlay_feasible_local"] = False
+                    owner_trace["first_failed_gate"] = "positive_gate"
+                    overlay_search_trace.append(owner_trace)
                     continue
                 overlay_score_local = (
                     retained_rate_local / 1.0e6
@@ -8966,6 +9366,14 @@ class SRMAPPOPhaseAEnv:
                     + 0.10 * (overlay_utility_local / 1.0e6)
                     - 0.05 * (overlay_power_local / max(max_power_w, 1e-9))
                 )
+                owner_trace["overlay_score_local"] = float(overlay_score_local)
+                if not overlay_feasible_local:
+                    if overlay_reliability_local < overlay_rel_target:
+                        owner_trace["first_failed_gate"] = "reliability"
+                    elif post_sic_snir_local < min_post_sic:
+                        owner_trace["first_failed_gate"] = "sic"
+                    else:
+                        owner_trace["first_failed_gate"] = "other"
 
                 if overlay_feasible_local and (
                     (not overlay_feasible) or
@@ -9007,6 +9415,8 @@ class SRMAPPOPhaseAEnv:
                     best_overlay_residual_interference = float(
                         self.algo_cfg.sic_residual_factor * overlay_power_local * urllc_gain
                     )
+                    owner_trace["selected_as_best"] = True
+                overlay_search_trace.append(owner_trace)
 
             if (not gain_ratio_ok_found) and overlay_owner_candidates:
                 cause_gain_ratio_unqualified = True
@@ -9081,6 +9491,7 @@ class SRMAPPOPhaseAEnv:
                     base_embb_signal_power=float(best_base_embb_signal),
                     base_embb_intercell_power=float(best_base_embb_intercell),
                     rb_index=int(rb),
+                    overlay_search_trace=list(overlay_search_trace),
                     cause_urllc_sinr_unachievable=bool((not overlay_feasible) and cause_urllc_sinr_unachievable),
                     cause_embb_retention_below_threshold=bool((not overlay_feasible) and cause_embb_retention_below_threshold),
                     cause_required_power_exceeds_budget=bool((not overlay_feasible) and cause_required_power_exceeds_budget),
@@ -9112,200 +9523,36 @@ class SRMAPPOPhaseAEnv:
         max_candidates = self.rl_cfg.action.max_candidate_packets
         if len(candidates) <= max_candidates:
             return candidates
-
-        requested_mix_ratio = float(getattr(self.sim_cfg, "urllc_user_ratio", 0.0) or 0.0)
-        actual_load = float(self._current_actual_load())
-        try:
-            req07_custom_enabled = str(
-                os.getenv("SR_MAPPO_OWNER_TOPK_REQ07_ENABLE", "0") or "0"
-            ).strip().lower() in {"1", "true", "yes", "on"}
-        except Exception:
-            req07_custom_enabled = False
-        try:
-            req07_load_start = float(
-                str(os.getenv("SR_MAPPO_OWNER_TOPK_REQ07_LOAD_START", "15") or "15").strip()
-            )
-        except Exception:
-            req07_load_start = 15.0
-        try:
-            req07_load_end = float(
-                str(os.getenv("SR_MAPPO_OWNER_TOPK_REQ07_LOAD_END", "18") or "18").strip()
-            )
-        except Exception:
-            req07_load_end = 18.0
-        try:
-            req07_reserve_enable = str(
-                os.getenv("SR_MAPPO_OWNER_TOPK_REQ07_RESERVE_ENABLE", "1") or "1"
-            ).strip().lower() in {"1", "true", "yes", "on"}
-        except Exception:
-            req07_reserve_enable = True
-        req07_reservation_active = bool(
-            req07_custom_enabled
-            and req07_reserve_enable
-            and abs(float(requested_mix_ratio) - 0.7) <= 1.0e-6
-            and float(actual_load) >= float(req07_load_start)
-            and float(actual_load) <= float(req07_load_end)
-        )
-
-        target_rel = float(1.0 - self.urllc_cfg.target_error_probability)
-
-        def _req07_quality_tier(local_candidate: CandidatePacket, mode: int) -> int:
-            rel = float(local_candidate.reliability_for_mode(int(mode)))
-            if int(mode) == MODE_OVERLAY:
-                pre_db = float(
-                    10.0 * np.log10(max(float(getattr(local_candidate, "overlay_pre_sic_snir", 0.0) or 0.0), 1.0e-15))
-                )
-                post_db = float(
-                    10.0 * np.log10(max(float(getattr(local_candidate, "post_sic_snir", 0.0) or 0.0), 1.0e-15))
-                )
-                if (
-                    bool(local_candidate.overlay_feasible)
-                    and rel >= target_rel + 1.0e-4
-                    and pre_db >= self.algo_cfg.embb_min_sic_snir_db + 1.0
-                    and post_db >= self.algo_cfg.embb_min_sic_snir_db + 1.0
-                ):
-                    return 2
-                if rel >= target_rel - 1.0e-6:
-                    return 1
-                return 0
-            if int(mode) == MODE_PUNCTURE:
-                if bool(local_candidate.puncture_feasible) and rel >= target_rel + 1.0e-4:
-                    return 2
-                if rel >= target_rel - 1.0e-6:
-                    return 1
-                return 0
-            return 0
-
-        def _req07_reservation_key(local_candidate: CandidatePacket, mode: int) -> Tuple[float, ...]:
-            quality_tier = float(_req07_quality_tier(local_candidate, int(mode)))
-            rel_margin = float(local_candidate.reliability_for_mode(int(mode)) - target_rel)
-            if int(mode) == MODE_OVERLAY:
-                pre_db = float(
-                    10.0 * np.log10(max(float(getattr(local_candidate, "overlay_pre_sic_snir", 0.0) or 0.0), 1.0e-15))
-                )
-                post_db = float(
-                    10.0 * np.log10(max(float(getattr(local_candidate, "post_sic_snir", 0.0) or 0.0), 1.0e-15))
-                )
-                sic_margin = float(
-                    min(
-                        pre_db - self.algo_cfg.embb_min_sic_snir_db,
-                        post_db - self.algo_cfg.embb_min_sic_snir_db,
-                    )
-                )
-                return (
-                    float(local_candidate.overlay_feasible),
-                    quality_tier,
-                    rel_margin,
-                    sic_margin,
-                    float(local_candidate.overlay_utility),
-                    float(local_candidate.overlay_retention),
-                    float(self._candidate_age(local_candidate, minislot)),
-                )
+        # Keep subset pruning aligned with final admit-time selection:
+        # among all candidates for this (uav, rb, minislot), prefer the packet whose
+        # best feasible mode leaves the highest eMBB throughput (equivalently, the
+        # smallest eMBB loss). Retain only deterministic tie-breakers.
+        def _candidate_best_throughput_key(local_candidate: CandidatePacket) -> Tuple[float, float, float]:
+            best_loss = float("inf")
+            best_mode = MODE_KEEP
+            if bool(local_candidate.overlay_feasible):
+                best_loss = min(best_loss, float(local_candidate.overlay_loss))
+                if float(local_candidate.overlay_loss) <= best_loss + 1.0e-12:
+                    best_mode = MODE_OVERLAY
+            if bool(local_candidate.puncture_feasible):
+                puncture_loss = float(local_candidate.puncture_loss)
+                if puncture_loss < best_loss - 1.0e-12:
+                    best_loss = puncture_loss
+                    best_mode = MODE_PUNCTURE
+            if not np.isfinite(best_loss):
+                return (float("-inf"), float("-inf"), float("-inf"))
             return (
-                float(local_candidate.puncture_feasible),
-                quality_tier,
-                rel_margin,
-                float(local_candidate.puncture_utility),
-                float(-local_candidate.puncture_loss),
-                float(self._candidate_age(local_candidate, minislot)),
+                -float(best_loss),
+                -float(int(local_candidate.packet_id)),
+                -float(int(best_mode)),
             )
 
-        def _req07_best_mode_for_reservation(local_candidate: CandidatePacket) -> int:
-            overlay_key = _req07_reservation_key(local_candidate, MODE_OVERLAY)
-            puncture_key = _req07_reservation_key(local_candidate, MODE_PUNCTURE)
-            return int(MODE_OVERLAY if overlay_key >= puncture_key else MODE_PUNCTURE)
-
-        urgent_quota = min(max_candidates, max(1, int(np.ceil(0.375 * max_candidates))))
-        urgent_candidates = sorted(
+        ranked_candidates = sorted(
             candidates,
-            key=lambda candidate: (
-                self._candidate_age(candidate, minislot),
-                candidate.puncture_feasible or candidate.overlay_feasible,
-                candidate.best_utility,
-                candidate.overlay_feasible,
-            ),
+            key=_candidate_best_throughput_key,
             reverse=True,
         )
-        selected: List[CandidatePacket] = []
-        selected_ids = set()
-        if req07_reservation_active:
-            # Conservative reservation: keep only one strongest already-feasible candidate
-            # alive per cell so 3:7 @ 18 does not lose feasible-cell coverage during pruning.
-            feasible_candidates = [
-                candidate for candidate in candidates
-                if bool(candidate.overlay_feasible) or bool(candidate.puncture_feasible)
-            ]
-            reserved_candidate = max(
-                feasible_candidates,
-                key=lambda candidate: _req07_reservation_key(
-                    candidate,
-                    _req07_best_mode_for_reservation(candidate),
-                ),
-                default=None,
-            )
-            if reserved_candidate is not None and reserved_candidate.packet_id not in selected_ids:
-                selected.append(reserved_candidate)
-                selected_ids.add(reserved_candidate.packet_id)
-        for candidate in urgent_candidates:
-            if len(selected) >= urgent_quota:
-                break
-            if candidate.packet_id in selected_ids:
-                continue
-            selected.append(candidate)
-            selected_ids.add(candidate.packet_id)
-
-        overlay_candidates = [candidate for candidate in candidates if candidate.overlay_feasible]
-        overlay_candidates.sort(
-            key=lambda candidate: (
-                self._candidate_age(candidate, minislot),
-                self._overlay_margin(candidate),
-                candidate.overlay_utility,
-                candidate.overlay_retention,
-                -candidate.overlay_loss,
-                candidate.best_utility,
-            ),
-            reverse=True,
-        )
-
-        min_overlay = min(
-            len(overlay_candidates),
-            max_candidates - len(selected),
-            max(0, self.rl_cfg.action.min_overlay_candidate_slots - sum(int(candidate.overlay_feasible) for candidate in selected)),
-            max(0, int(np.ceil(max_candidates * self.rl_cfg.action.overlay_candidate_share)) - sum(int(candidate.overlay_feasible) for candidate in selected)),
-        )
-        for candidate in overlay_candidates:
-            if len(selected) >= max_candidates or min_overlay <= 0:
-                break
-            if candidate.packet_id in selected_ids:
-                continue
-            selected.append(candidate)
-            selected_ids.add(candidate.packet_id)
-            min_overlay -= 1
-
-        remaining = [candidate for candidate in candidates if candidate.packet_id not in selected_ids]
-        remaining.sort(
-            key=lambda candidate: (
-                self._candidate_age(candidate, minislot),
-                self._overlay_margin(candidate),
-                candidate.best_utility,
-                candidate.overlay_feasible,
-                candidate.overlay_utility,
-                -candidate.puncture_loss,
-            ),
-            reverse=True,
-        )
-        selected.extend(remaining[: max_candidates - len(selected)])
-        selected.sort(
-            key=lambda candidate: (
-                self._overlay_margin(candidate),
-                candidate.best_utility,
-                candidate.overlay_feasible,
-                candidate.overlay_utility,
-                -candidate.puncture_loss,
-            ),
-            reverse=True,
-        )
-        return selected[:max_candidates]
+        return ranked_candidates[:max_candidates]
 
     def _apply_agent_action(self, uav_idx: int, agent_id: str, minislot: int, rb: int, observation: AgentObservation, shielded_action) -> Dict[str, float]:
         reward = 0.0
@@ -9751,6 +9998,17 @@ class SRMAPPOPhaseAEnv:
 
         candidate = shielded_action.candidate
         mode = shielded_action.action.mode
+        if not bool(self._is_effective_mode_feasible(candidate, int(mode))):
+            self._record_mode_downstream_step(MODE_KEEP)
+            return {
+                "mode": "keep",
+                "scheduled_packet": None,
+                "reward": 0.0,
+                "power": 0.0,
+                "reward_terms": {},
+                "greedy_reference_utility": observation.greedy_reference_utility,
+                "used_greedy_fallback": float(shielded_action.used_greedy_fallback),
+            }
         if int(mode) == MODE_OVERLAY:
             self.phase_a_selected_overlay_total += 1
         elif int(mode) == MODE_PUNCTURE:
@@ -10694,7 +10952,7 @@ class SRMAPPOPhaseAEnv:
                     or packet_mask.shape[0] <= mode
                     or packet_mask.shape[1] <= packet_option
                     or packet_mask[mode, packet_option] <= 0.5
-                    or not candidate.is_mode_feasible(mode)
+                    or not self._is_effective_mode_feasible(candidate, mode)
                 ):
                     continue
                 feasible_admit_count += 1
@@ -10761,7 +11019,7 @@ class SRMAPPOPhaseAEnv:
                         or packet_mask.shape[0] <= mode
                         or packet_mask.shape[1] <= packet_option
                         or packet_mask[mode, packet_option] <= 0.5
-                        or not candidate.is_mode_feasible(mode)
+                        or not self._is_effective_mode_feasible(candidate, mode)
                     ):
                         continue
                     loss = float(candidate.loss_for_mode(mode))
@@ -11048,7 +11306,7 @@ class SRMAPPOPhaseAEnv:
                     or packet_mask.shape[0] <= mode
                     or packet_mask.shape[1] <= packet_option
                     or packet_mask[mode, packet_option] <= 0.5
-                    or not candidate.is_mode_feasible(mode)
+                    or not self._is_effective_mode_feasible(candidate, mode)
                 ):
                     continue
                 feasible_admit_count += 1
@@ -11355,7 +11613,7 @@ class SRMAPPOPhaseAEnv:
                     or packet_mask.shape[0] <= mode
                     or packet_mask.shape[1] <= packet_option
                     or packet_mask[mode, packet_option] <= 0.5
-                    or not candidate.is_mode_feasible(mode)
+                    or not self._is_effective_mode_feasible(candidate, mode)
                 ):
                     continue
                 feasible_admit_count += 1
@@ -11442,7 +11700,7 @@ class SRMAPPOPhaseAEnv:
                 1
                 for cand in observation.candidates
                 for cand_mode in (MODE_OVERLAY, MODE_PUNCTURE)
-                if cand.is_mode_feasible(cand_mode)
+                if self._is_effective_mode_feasible(cand, cand_mode)
             )
         )
         return HybridAction(
@@ -11501,7 +11759,7 @@ class SRMAPPOPhaseAEnv:
             except Exception:
                 queue_active_ok = False
 
-            mode_admissible_ok = bool(candidate.is_mode_feasible(mode))
+            mode_admissible_ok = bool(self._is_effective_mode_feasible(candidate, mode))
             overlay_rel_fail = False
             overlay_sic_fail = False
             gain_ratio_fail = False
@@ -12288,7 +12546,7 @@ class SRMAPPOPhaseAEnv:
                         if _overlay_intercell > intercell_overlay_blacklist_threshold:
                             overlay_blacklist_block_count += 1
                             overlay_blacklist_block_mode_fail_count += int(
-                                not bool(candidate.is_mode_feasible(MODE_OVERLAY))
+                                not bool(self._is_effective_mode_feasible(candidate, MODE_OVERLAY))
                             )
                             continue
                     _pre_db = float(10.0 * np.log10(max(float(getattr(candidate, "overlay_pre_sic_snir", 0.0) or 0.0), 1.0e-15)))
@@ -12844,7 +13102,7 @@ class SRMAPPOPhaseAEnv:
             final_power_ok = True
             final_min_rate_ok = True
             if greedy_hf_soft_feasible_scoring and (selected_candidate is not None):
-                final_mode_feasible = bool(selected_candidate.is_mode_feasible(best_mode))
+                final_mode_feasible = bool(self._is_effective_mode_feasible(selected_candidate, best_mode))
                 final_rel_ok = bool(best_reliability >= reliability_target - 1.0e-9)
                 final_power_ok = bool(selected_power_viol_norm <= 1.0e-12)
                 final_min_rate_ok = bool(selected_min_rate_viol <= 1.0e-12)
@@ -13399,7 +13657,7 @@ class SRMAPPOPhaseAEnv:
                     or packet_mask.shape[0] <= mode
                     or packet_mask.shape[1] <= packet_option
                     or packet_mask[mode, packet_option] <= 0.5
-                    or not candidate.is_mode_feasible(mode)
+                    or not self._is_effective_mode_feasible(candidate, mode)
                 ):
                     continue
 
@@ -13564,7 +13822,7 @@ class SRMAPPOPhaseAEnv:
             if (
                 mode == MODE_OVERLAY
                 and conditional_overlay_regret_penalty_weight > 0.0
-                and bool(candidate.is_mode_feasible(MODE_PUNCTURE))
+                and bool(self._is_effective_mode_feasible(candidate, MODE_PUNCTURE))
             ):
                 overlay_loss = float(candidate.loss_for_mode(MODE_OVERLAY))
                 puncture_loss = float(candidate.loss_for_mode(MODE_PUNCTURE))
@@ -13580,8 +13838,8 @@ class SRMAPPOPhaseAEnv:
             )
             if mode in (MODE_OVERLAY, MODE_PUNCTURE):
                 self.mode_regret_pair_decision_count += 1
-                selected_overlay_feasible = bool(candidate.is_mode_feasible(MODE_OVERLAY))
-                selected_puncture_feasible = bool(candidate.is_mode_feasible(MODE_PUNCTURE))
+                selected_overlay_feasible = bool(self._is_effective_mode_feasible(candidate, MODE_OVERLAY))
+                selected_puncture_feasible = bool(self._is_effective_mode_feasible(candidate, MODE_PUNCTURE))
                 if selected_overlay_feasible:
                     self.selected_pair_overlay_feasible_count += 1
                 if selected_puncture_feasible:
@@ -13590,7 +13848,7 @@ class SRMAPPOPhaseAEnv:
                     self.selected_pair_both_modes_feasible_count += 1
                 feasible_mode_losses = []
                 for alt_mode in (MODE_OVERLAY, MODE_PUNCTURE):
-                    if not bool(candidate.is_mode_feasible(alt_mode)):
+                    if not bool(self._is_effective_mode_feasible(candidate, alt_mode)):
                         continue
                     feasible_mode_losses.append((int(alt_mode), float(candidate.loss_for_mode(alt_mode))))
                 self.mode_regret_pair_feasible_mode_count_sum += float(len(feasible_mode_losses))
@@ -13624,7 +13882,7 @@ class SRMAPPOPhaseAEnv:
             if mode in (MODE_OVERLAY, MODE_PUNCTURE) and soft_paired_mode_regret_weight > 0.0:
                 alt_mode = int(MODE_PUNCTURE if int(mode) == MODE_OVERLAY else MODE_OVERLAY)
                 self.soft_paired_mode_regret_candidate_count += 1
-                if bool(candidate.is_mode_feasible(alt_mode)):
+                if bool(self._is_effective_mode_feasible(candidate, alt_mode)):
                     self.opposite_mode_feasible_count += 1
                     _current_minislot_idx, _current_rb_idx = self._current_cell()
                     selected_uav_idx = int(
@@ -13924,6 +14182,7 @@ class SRMAPPOPhaseAEnv:
                 used_discrete_bin = abs(quantized_power_delta - clipped_power_delta) > 1e-9
 
             power_upper_bound = float(self.algo_cfg.power_upper_bound)
+            effective_urllc_power_cap_w = float(self._effective_urllc_power_cap_w())
             requested_power = float(max(required_power, 0.0))
             actual_power = float(np.clip(requested_power, 0.0, power_upper_bound))
             hit_upper_bound = actual_power + 1e-12 < requested_power
@@ -13932,7 +14191,9 @@ class SRMAPPOPhaseAEnv:
             # for a chosen mode/candidate pair, always use the minimum feasible power
             # required to satisfy the reliability target. We intentionally ignore the
             # policy power head here so execution, shielding, and report auditing all
-            # evaluate the same min-power action semantics.
+            # evaluate the same min-power action semantics. The compare-time effective
+            # cap is enforced via candidate feasibility gates, not by clipping the
+            # executed power here.
             executed_delta = 0.0
             hit_feasible_floor = False
 
@@ -13946,6 +14207,8 @@ class SRMAPPOPhaseAEnv:
                 "requested_power": float(requested_power),
                 "actual_power": float(actual_power),
                 "hit_upper_bound": bool(hit_upper_bound),
+                "effective_power_upper_bound": float(power_upper_bound),
+                "effective_urllc_power_cap_w": float(max(effective_urllc_power_cap_w, 0.0)),
                 "hit_feasible_floor": bool(hit_feasible_floor),
                 "executed_delta": float(executed_delta),
                 "policy_power_delta_ignored": True,
@@ -13953,6 +14216,27 @@ class SRMAPPOPhaseAEnv:
             if return_info:
                 return float(actual_power), info
             return float(actual_power)
+
+    def _effective_urllc_power_cap_w(self) -> float:
+            shield_cfg = getattr(getattr(self, "rl_cfg", None), "shield", None)
+            return float(getattr(shield_cfg, "effective_urllc_power_cap_w", 0.0) or 0.0)
+
+    def _mode_within_effective_power_cap(self, candidate: Optional[CandidatePacket], mode: int) -> bool:
+            if candidate is None or int(mode) not in (MODE_OVERLAY, MODE_PUNCTURE):
+                return bool(int(mode) == MODE_KEEP)
+            cap_w = float(self._effective_urllc_power_cap_w())
+            if cap_w <= 0.0:
+                return True
+            required_power = float(candidate.required_power_for_mode(int(mode)))
+            return bool(required_power <= cap_w + 1.0e-12)
+
+    def _is_effective_mode_feasible(self, candidate: Optional[CandidatePacket], mode: int) -> bool:
+            if candidate is None or int(mode) not in (MODE_OVERLAY, MODE_PUNCTURE):
+                return bool(int(mode) == MODE_KEEP)
+            return bool(
+                candidate.is_mode_feasible(int(mode))
+                and self._mode_within_effective_power_cap(candidate, int(mode))
+            )
 
     def _build_joint_options_for_agent(self, shielded_action, observation: AgentObservation, uav_idx: int, rb: int, minislot: int) -> List:
             options = [
@@ -13993,7 +14277,7 @@ class SRMAPPOPhaseAEnv:
                 for mode in (MODE_OVERLAY, MODE_PUNCTURE):
                     if allowed_modes is not None and int(mode) not in allowed_modes:
                         continue
-                    if not candidate.is_mode_feasible(mode):
+                    if not self._is_effective_mode_feasible(candidate, mode):
                         continue
                     signature = (candidate.packet_id, mode)
                     if signature in seen:
@@ -14560,7 +14844,7 @@ class SRMAPPOPhaseAEnv:
 
             for candidate in candidates:
                 for mode in (MODE_OVERLAY, MODE_PUNCTURE):
-                    if not candidate.is_mode_feasible(mode):
+                    if not self._is_effective_mode_feasible(candidate, mode):
                         continue
                     embb_loss = float(candidate.loss_for_mode(mode))
                     retention = self._retention_proxy_for_mode(candidate, mode)
@@ -14595,7 +14879,7 @@ class SRMAPPOPhaseAEnv:
 
             for candidate in candidates:
                 for mode in (MODE_OVERLAY, MODE_PUNCTURE):
-                    if not candidate.is_mode_feasible(mode):
+                    if not self._is_effective_mode_feasible(candidate, mode):
                         continue
                     loss = float(candidate.loss_for_mode(mode))
                     retention = float(self._retention_proxy_for_mode(candidate, mode))
@@ -14817,7 +15101,7 @@ class SRMAPPOPhaseAEnv:
             feasible_entries = []
             for candidate in candidates:
                 for mode in (MODE_OVERLAY, MODE_PUNCTURE):
-                    if not candidate.is_mode_feasible(mode):
+                    if not self._is_effective_mode_feasible(candidate, mode):
                         continue
                     utility = float(candidate.utility_for_mode(mode))
                     if utility <= 1.0e-9 and not aggressive_admit_bonus_active:
@@ -15615,6 +15899,14 @@ class SRMAPPOPhaseAEnv:
             phase0_owner_effective_service_gain_ratio = 0.0
             phase0_owner_effective_rate_gain_vs_snapshot_mean = 0.0
             phase0_owner_effective_rate_gain_vs_snapshot_cells_mean = 0.0
+            phase0_power_raw_mean = 0.0
+            phase0_power_requested_scale_mean = 1.0
+            phase0_power_effective_scale_mean = 1.0
+            phase0_power_effective_scale_std = 0.0
+            phase0_power_request_vs_effective_l1_mean = 0.0
+            phase0_power_clip_ratio = 0.0
+            phase0_power_floor_hit_ratio = 0.0
+            phase0_power_cap_hit_ratio = 0.0
             owner_change_counterfactual_service_gain = 0.0
             owner_change_counterfactual_intercell_gain = 0.0
             owner_change_counterfactual_objective_gain = 0.0
@@ -15623,6 +15915,41 @@ class SRMAPPOPhaseAEnv:
             owner_accepted_low_intercell_non_greedy_ratio = 0.0
             snap_power = float(getattr(self, "phase0_snapshot_embb_total_power", 0.0) or 0.0)
             exec_power = float(np.sum(np.asarray(getattr(self, "embb_power_grid", np.zeros((0,), dtype=float)), dtype=float)))
+            requested_scale_matrix = np.asarray(
+                getattr(
+                    self,
+                    "phase0_requested_power_scale_per_uav_rb",
+                    np.ones((self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers), dtype=float),
+                ),
+                dtype=float,
+            )
+            raw_power_matrix = np.asarray(
+                getattr(
+                    self,
+                    "phase0_raw_power_action_per_uav_rb",
+                    np.zeros((self.sys_cfg.num_uavs, self.sys_cfg.num_subcarriers), dtype=float),
+                ),
+                dtype=float,
+            )
+            effective_scale_matrix = self._effective_phase0_power_scale_per_uav_rb(
+                owner_per_uav_rb=self.owner_per_uav_rb,
+                power_scale_per_uav_rb=self.embb_power_scale_per_uav_rb,
+            )
+            if effective_scale_matrix is None:
+                effective_scale_matrix = np.ones_like(requested_scale_matrix, dtype=float)
+            else:
+                effective_scale_matrix = np.asarray(effective_scale_matrix, dtype=float)
+            phase0_power_raw_mean = float(np.mean(raw_power_matrix, dtype=float)) if raw_power_matrix.size else 0.0
+            phase0_power_requested_scale_mean = float(np.mean(requested_scale_matrix, dtype=float)) if requested_scale_matrix.size else 1.0
+            phase0_power_effective_scale_mean = float(np.mean(effective_scale_matrix, dtype=float)) if effective_scale_matrix.size else 1.0
+            phase0_power_effective_scale_std = float(np.std(effective_scale_matrix, dtype=float)) if effective_scale_matrix.size else 0.0
+            if requested_scale_matrix.shape == effective_scale_matrix.shape and requested_scale_matrix.size > 0:
+                phase0_power_request_vs_effective_l1_mean = float(
+                    np.mean(np.abs(requested_scale_matrix - effective_scale_matrix), dtype=float)
+                )
+            phase0_power_clip_ratio = float(self.phase0_power_clip_count / max(self.planning_total_decisions, 1))
+            phase0_power_floor_hit_ratio = float(self.phase0_power_floor_hit_count / max(self.planning_total_decisions, 1))
+            phase0_power_cap_hit_ratio = float(self.phase0_power_cap_hit_count / max(self.planning_total_decisions, 1))
             denom_owner_cells = max(int(self.planning_total_decisions), 1)
             snapshot_rb_owner = self.phase0_snapshot_owner_per_uav_rb
             if (
@@ -16258,6 +16585,38 @@ class SRMAPPOPhaseAEnv:
                 selected_action_intercell_cost_after_source_mask_p95 = 0.0
 
             # Per-load feasibility diagnostics (mean counts per decision cell).
+            phase_a_raw_overlay_candidates_mean = float(
+                self.phase_a_raw_feasible_overlay_candidate_total / max(self.phase_a_total_decisions, 1)
+            )
+            phase_a_raw_puncture_candidates_mean = float(
+                self.phase_a_raw_feasible_puncture_candidate_total / max(self.phase_a_total_decisions, 1)
+            )
+            phase_a_subset_overlay_candidates_mean = float(
+                self.phase_a_subset_feasible_overlay_candidate_total / max(self.phase_a_total_decisions, 1)
+            )
+            phase_a_subset_puncture_candidates_mean = float(
+                self.phase_a_subset_feasible_puncture_candidate_total / max(self.phase_a_total_decisions, 1)
+            )
+            phase_a_overlay_subset_survival_ratio = float(
+                self.phase_a_subset_feasible_overlay_candidate_total
+                / max(self.phase_a_raw_feasible_overlay_candidate_total, 1)
+            )
+            phase_a_puncture_subset_survival_ratio = float(
+                self.phase_a_subset_feasible_puncture_candidate_total
+                / max(self.phase_a_raw_feasible_puncture_candidate_total, 1)
+            )
+            phase_a_raw_overlay_loss_mean = float(
+                self.phase_a_raw_overlay_loss_sum / max(self.phase_a_raw_overlay_loss_count, 1)
+            )
+            phase_a_raw_puncture_loss_mean = float(
+                self.phase_a_raw_puncture_loss_sum / max(self.phase_a_raw_puncture_loss_count, 1)
+            )
+            phase_a_subset_overlay_loss_mean = float(
+                self.phase_a_subset_overlay_loss_sum / max(self.phase_a_subset_overlay_loss_count, 1)
+            )
+            phase_a_subset_puncture_loss_mean = float(
+                self.phase_a_subset_puncture_loss_sum / max(self.phase_a_subset_puncture_loss_count, 1)
+            )
             phase_a_feasible_overlay_candidates_mean = float(self.phase_a_feasible_overlay_candidate_total / max(self.phase_a_total_decisions, 1))
             phase_a_feasible_puncture_candidates_mean = float(self.phase_a_feasible_puncture_candidate_total / max(self.phase_a_total_decisions, 1))
             phase_a_selected_keep_ratio = float(self.phase_a_selected_keep_total / max(self.phase_a_total_decisions, 1))
@@ -16887,6 +17246,16 @@ class SRMAPPOPhaseAEnv:
                 'selected_action_intercell_cost_before_source_mask_mean': float(selected_action_intercell_cost_before_source_mask_mean),
                 'selected_action_intercell_cost_before_source_mask_p95': float(selected_action_intercell_cost_before_source_mask_p95),
                 'intercell_per_admitted_packet': float(intercell_per_admitted_packet),
+                'phase_a_raw_overlay_candidates_mean': float(phase_a_raw_overlay_candidates_mean),
+                'phase_a_raw_puncture_candidates_mean': float(phase_a_raw_puncture_candidates_mean),
+                'phase_a_subset_overlay_candidates_mean': float(phase_a_subset_overlay_candidates_mean),
+                'phase_a_subset_puncture_candidates_mean': float(phase_a_subset_puncture_candidates_mean),
+                'phase_a_overlay_subset_survival_ratio': float(phase_a_overlay_subset_survival_ratio),
+                'phase_a_puncture_subset_survival_ratio': float(phase_a_puncture_subset_survival_ratio),
+                'phase_a_raw_overlay_loss_mean': float(phase_a_raw_overlay_loss_mean),
+                'phase_a_raw_puncture_loss_mean': float(phase_a_raw_puncture_loss_mean),
+                'phase_a_subset_overlay_loss_mean': float(phase_a_subset_overlay_loss_mean),
+                'phase_a_subset_puncture_loss_mean': float(phase_a_subset_puncture_loss_mean),
                 'phase_a_feasible_overlay_candidates_mean': float(phase_a_feasible_overlay_candidates_mean),
                 'phase_a_feasible_puncture_candidates_mean': float(phase_a_feasible_puncture_candidates_mean),
                 'phase_a_selected_keep_ratio': float(phase_a_selected_keep_ratio),
@@ -17140,9 +17509,14 @@ class SRMAPPOPhaseAEnv:
                 ),
                 'phase0_embb_power_mean': float(exec_power),
                 'phase0_embb_power_delta_mean': float(exec_power - snap_power),
-                'phase0_embb_power_cap_hit_ratio': float(
-                    self.planning_owner_power_ceiling_violation_count / max(self.planning_total_decisions, 1)
-                ),
+                'phase0_power_raw_mean': float(phase0_power_raw_mean),
+                'phase0_power_requested_scale_mean': float(phase0_power_requested_scale_mean),
+                'phase0_power_effective_scale_mean': float(phase0_power_effective_scale_mean),
+                'phase0_power_effective_scale_std': float(phase0_power_effective_scale_std),
+                'phase0_power_request_vs_effective_l1_mean': float(phase0_power_request_vs_effective_l1_mean),
+                'phase0_power_clip_ratio': float(phase0_power_clip_ratio),
+                'phase0_power_floor_hit_ratio': float(phase0_power_floor_hit_ratio),
+                'phase0_power_cap_hit_ratio': float(phase0_power_cap_hit_ratio),
                 'planning_owner_rate_floor_violation_count': float(self.planning_owner_rate_floor_violation_count),
                 'planning_owner_power_ceiling_violation_count': float(self.planning_owner_power_ceiling_violation_count),
                 'planning_owner_guard_violation_count': float(self.planning_owner_guard_violation_count),
@@ -20782,6 +21156,7 @@ class SRMAPPOPhaseAEnv:
             base_features = (
                 19
                 + self._phase0_power_coupling_base_obs_dim()
+                + self._phase0_selective_power_base_obs_dim()
                 + self._phase_a_progress_obs_dim()
                 + self._global_embb_health_obs_dim()
             )

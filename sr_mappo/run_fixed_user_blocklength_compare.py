@@ -110,9 +110,13 @@ def _build_policy_config(
     channel_uses: int | None,
     lambda_per_user: float | None,
     target_error_probability: float | None,
+    urllc_power_limit_dbm: float | None,
+    urllc_power_upper_bound_w: float | None,
+    mappo_effective_urllc_power_cap_dbm: float | None,
     mappo_checkpoint_path: str | None,
     geometry_profile: str | None,
     min_overlay_retention: float | None,
+    baseline_embb_power_cap_scale: float | None,
     nested_urllc_subset_from_max: bool = False,
     nested_max_urllc_users: int | None = None,
 ) -> Dict[str, object]:
@@ -135,13 +139,28 @@ def _build_policy_config(
         cfg["env"]["geometry_profile"] = str(geometry_profile).strip()
     if min_overlay_retention is not None:
         cfg["env"]["min_overlay_retention"] = float(min_overlay_retention)
+    if baseline_embb_power_cap_scale is not None:
+        cfg["env"]["baseline_embb_power_cap_scale"] = float(baseline_embb_power_cap_scale)
 
     urllc_cfg: Dict[str, object] = {
         "packet_lengths": [int(packet_bits), int(packet_bits), int(packet_bits)],
     }
+    algorithm_cfg: Dict[str, object] = {}
     if target_error_probability is not None:
         urllc_cfg["target_error_probability"] = float(target_error_probability)
+    if urllc_power_limit_dbm is not None:
+        urllc_cfg["power_limits"] = [float(urllc_power_limit_dbm)] * int(max(urllc_users, 1))
+        if urllc_power_upper_bound_w is None:
+            # Keep compare-time physical URLLC power limit from being silently clipped
+            # by a smaller algorithm-level upper bound.
+            algorithm_cfg["power_upper_bound"] = float(
+                10 ** ((float(urllc_power_limit_dbm) - 30.0) / 10.0)
+            )
     cfg["urllc"] = urllc_cfg
+    if urllc_power_upper_bound_w is not None:
+        algorithm_cfg["power_upper_bound"] = float(urllc_power_upper_bound_w)
+    if algorithm_cfg:
+        cfg["algorithm"] = algorithm_cfg
 
     if lambda_per_user is not None:
         cfg["simulation"] = {
@@ -154,6 +173,10 @@ def _build_policy_config(
     if policy == "mappo":
         checkpoint = Path(str(mappo_checkpoint_path or DEFAULT_MAPPO_CHECKPOINT)).expanduser()
         cfg["checkpoint_path"] = str(checkpoint)
+        if mappo_effective_urllc_power_cap_dbm is not None:
+            cfg["shield"]["effective_urllc_power_cap_w"] = float(
+                10 ** ((float(mappo_effective_urllc_power_cap_dbm) - 30.0) / 10.0)
+            )
 
     if bool(nested_urllc_subset_from_max):
         max_urllc = int(max(nested_max_urllc_users or urllc_users, urllc_users))
@@ -795,8 +818,32 @@ def main() -> None:
     parser.add_argument("--channel-uses", type=int, default=None)
     parser.add_argument("--lambda-per-user", type=float, default=None)
     parser.add_argument("--target-error-probability", type=float, default=None)
+    parser.add_argument(
+        "--urllc-power-limit-dbm",
+        type=float,
+        default=29.0,
+        help="URLLC user power limit in dBm for compare-time runs. Default: 29 dBm.",
+    )
+    parser.add_argument(
+        "--urllc-power-upper-bound-w",
+        type=float,
+        default=None,
+        help="Optional override for algorithm.power_upper_bound in watts. If omitted while --urllc-power-limit-dbm is set, the upper bound is automatically raised to that same physical limit.",
+    )
+    parser.add_argument(
+        "--mappo-effective-urllc-power-cap-dbm",
+        type=float,
+        default=26.0,
+        help="MAPPO-only effective URLLC power cap in dBm. Candidates requiring more than this are rejected before execution. Default: 26 dBm.",
+    )
     parser.add_argument("--geometry-profile", type=str, default=None)
     parser.add_argument("--min-overlay-retention", type=float, default=None)
+    parser.add_argument(
+        "--baseline-embb-power-cap-scale",
+        type=float,
+        default=1.0,
+        help="Multiply the baseline eMBB user power cap by this factor before per-RB power splitting. Use 0.8 for a 0.8x cap.",
+    )
     parser.add_argument("--seeds", default="42")
     parser.add_argument(
         "--episodes-per-channel-setting",
@@ -866,6 +913,16 @@ def main() -> None:
         "selected_action_intercell_cost_after_source_mask_p95",
         "selected_action_intercell_cost_after_source_mask_over_noise_mean",
         "intercell_per_admitted_packet",
+        "phase_a_raw_overlay_candidates_mean",
+        "phase_a_raw_puncture_candidates_mean",
+        "phase_a_subset_overlay_candidates_mean",
+        "phase_a_subset_puncture_candidates_mean",
+        "phase_a_overlay_subset_survival_ratio",
+        "phase_a_puncture_subset_survival_ratio",
+        "phase_a_raw_overlay_loss_mean",
+        "phase_a_raw_puncture_loss_mean",
+        "phase_a_subset_overlay_loss_mean",
+        "phase_a_subset_puncture_loss_mean",
         "overlay_action_count",
         "overlay_count",
         "puncturing_action_count",
@@ -984,9 +1041,13 @@ def main() -> None:
                                             channel_uses=args.channel_uses,
                                             lambda_per_user=args.lambda_per_user,
                                             target_error_probability=args.target_error_probability,
+                                            urllc_power_limit_dbm=args.urllc_power_limit_dbm,
+                                            urllc_power_upper_bound_w=args.urllc_power_upper_bound_w,
+                                            mappo_effective_urllc_power_cap_dbm=args.mappo_effective_urllc_power_cap_dbm,
                                             mappo_checkpoint_path=args.mappo_checkpoint_path,
                                             geometry_profile=args.geometry_profile,
                                             min_overlay_retention=args.min_overlay_retention,
+                                            baseline_embb_power_cap_scale=args.baseline_embb_power_cap_scale,
                                             nested_urllc_subset_from_max=bool(getattr(args, "share_scene_across_urllc_users", False)),
                                             nested_max_urllc_users=int(max_urllc_users),
                                         )
@@ -1040,6 +1101,46 @@ def main() -> None:
                                         intercell_per_admitted_packet = _extract_raw_summary_scalar(
                                             result,
                                             "intercell_per_admitted_packet",
+                                        )
+                                        phase_a_raw_overlay_candidates_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_raw_overlay_candidates_mean",
+                                        )
+                                        phase_a_raw_puncture_candidates_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_raw_puncture_candidates_mean",
+                                        )
+                                        phase_a_subset_overlay_candidates_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_subset_overlay_candidates_mean",
+                                        )
+                                        phase_a_subset_puncture_candidates_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_subset_puncture_candidates_mean",
+                                        )
+                                        phase_a_overlay_subset_survival_ratio = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_overlay_subset_survival_ratio",
+                                        )
+                                        phase_a_puncture_subset_survival_ratio = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_puncture_subset_survival_ratio",
+                                        )
+                                        phase_a_raw_overlay_loss_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_raw_overlay_loss_mean",
+                                        )
+                                        phase_a_raw_puncture_loss_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_raw_puncture_loss_mean",
+                                        )
+                                        phase_a_subset_overlay_loss_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_subset_overlay_loss_mean",
+                                        )
+                                        phase_a_subset_puncture_loss_mean = _extract_raw_summary_scalar(
+                                            result,
+                                            "phase_a_subset_puncture_loss_mean",
                                         )
                                         phase0_actual_partial_minrate_user_count = _extract_raw_summary_scalar(
                                             result,
@@ -1138,6 +1239,16 @@ def main() -> None:
                                         "selected_action_intercell_cost_after_source_mask_p95": selected_action_intercell_cost_after_source_mask_p95,
                                         "selected_action_intercell_cost_after_source_mask_over_noise_mean": selected_action_intercell_cost_after_source_mask_over_noise_mean,
                                         "intercell_per_admitted_packet": intercell_per_admitted_packet,
+                                        "phase_a_raw_overlay_candidates_mean": phase_a_raw_overlay_candidates_mean,
+                                        "phase_a_raw_puncture_candidates_mean": phase_a_raw_puncture_candidates_mean,
+                                        "phase_a_subset_overlay_candidates_mean": phase_a_subset_overlay_candidates_mean,
+                                        "phase_a_subset_puncture_candidates_mean": phase_a_subset_puncture_candidates_mean,
+                                        "phase_a_overlay_subset_survival_ratio": phase_a_overlay_subset_survival_ratio,
+                                        "phase_a_puncture_subset_survival_ratio": phase_a_puncture_subset_survival_ratio,
+                                        "phase_a_raw_overlay_loss_mean": phase_a_raw_overlay_loss_mean,
+                                        "phase_a_raw_puncture_loss_mean": phase_a_raw_puncture_loss_mean,
+                                        "phase_a_subset_overlay_loss_mean": phase_a_subset_overlay_loss_mean,
+                                        "phase_a_subset_puncture_loss_mean": phase_a_subset_puncture_loss_mean,
                                         "phase0_actual_partial_minrate_user_count": phase0_actual_partial_minrate_user_count,
                                         "phase0_actual_reclaimed_rb_count": phase0_actual_reclaimed_rb_count,
                                         "phase0_actual_refill_rb_count": phase0_actual_refill_rb_count,

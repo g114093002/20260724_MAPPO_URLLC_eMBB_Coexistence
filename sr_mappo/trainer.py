@@ -37,10 +37,13 @@ def _delta_to_pre_tanh(
     power_delta: np.ndarray,
     *,
     planning_phase_mask: Optional[np.ndarray] = None,
-    phase0_user_budget_weight: bool = False,
+    phase0_power_parameterization: str = "delta_scale",
+    embb_power_scale_min: float = 0.0,
+    embb_power_scale_max: float = 1.0,
 ) -> np.ndarray:
     delta = np.asarray(power_delta, dtype=np.float32)
     out = np.zeros_like(delta, dtype=np.float32)
+    parameterization = str(phase0_power_parameterization or "delta_scale").strip().lower()
     if planning_phase_mask is None:
         planning_mask = np.zeros_like(delta, dtype=bool)
     else:
@@ -50,9 +53,18 @@ def _delta_to_pre_tanh(
         clipped = np.clip(delta[phase_a_mask], -0.999999, 0.999999)
         out[phase_a_mask] = np.arctanh(clipped).astype(np.float32)
     if np.any(planning_mask):
-        if phase0_user_budget_weight:
+        if parameterization == "user_budget_weight":
             clipped = np.clip(delta[planning_mask], 1.0e-6, 1.0 - 1.0e-6)
             out[planning_mask] = np.log(clipped / np.clip(1.0 - clipped, 1.0e-6, None)).astype(np.float32)
+        elif parameterization == "bounded_scale":
+            low = float(embb_power_scale_min)
+            high = float(embb_power_scale_max)
+            if high <= low + 1.0e-9:
+                out[planning_mask] = 0.0
+            else:
+                normalized = (delta[planning_mask] - low) / max(high - low, 1.0e-9)
+                clipped = np.clip(normalized, 1.0e-6, 1.0 - 1.0e-6)
+                out[planning_mask] = np.log(clipped / np.clip(1.0 - clipped, 1.0e-6, None)).astype(np.float32)
         else:
             clipped = np.clip(delta[planning_mask], -0.999999, 0.999999)
             out[planning_mask] = np.arctanh(clipped).astype(np.float32)
@@ -1654,10 +1666,11 @@ class SRMAPPOTrainer:
             executed_embb_power_pre_tanh = _delta_to_pre_tanh(
                 executed_embb_power_delta,
                 planning_phase_mask=planning_phase_mask_np,
-                phase0_user_budget_weight=bool(
-                    str(getattr(self.cfg.env, "phase0_embb_power_parameterization", "delta_scale") or "delta_scale").strip().lower()
-                    == "user_budget_weight"
+                phase0_power_parameterization=str(
+                    getattr(self.cfg.env, "phase0_embb_power_parameterization", "delta_scale") or "delta_scale"
                 ),
+                embb_power_scale_min=float(getattr(self.cfg.env, "embb_power_scale_min", 0.0) or 0.0),
+                embb_power_scale_max=float(getattr(self.cfg.env, "embb_power_scale_max", 1.0) or 1.0),
             )
             executed_eval = self.model.evaluate_actions(
                 local_obs=local_obs,

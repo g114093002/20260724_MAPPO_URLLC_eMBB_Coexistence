@@ -152,6 +152,12 @@ EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA1_EMBB_QOS_INTERCELL_AWARE_V1 = "throughp
 EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA2_EMBB_QOS_INTERCELL_PHASE0_CONSTRAINED_V1 = "throughput_full_mappo_v17zza2_embb_qos_intercell_phase0_constrained_v1"
 EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA3_EMBB_QOS_GLOBAL_CONSEQUENCE_OBS_V1 = "throughput_full_mappo_v17zza3_embb_qos_global_consequence_obs_v1"
 EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA4_PHASE0_CONSEQUENCE_REWARD_V1 = "throughput_full_mappo_v17zza4_phase0_consequence_reward_v1"
+EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1 = "throughput_full_mappo_v17zza5_phasea_refinement_v1"
+EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1 = "throughput_full_mappo_v17zza6_phase0_power_first_v1"
+EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1 = "throughput_full_mappo_v17zza7_phase0_bounded_scale_v1"
+EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1 = "throughput_full_mappo_v17zza8_phase0_bounded_scale_intercell_v1"
+EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1 = "throughput_full_mappo_v17zza9_phase0_selective_bounded_scale_v1"
+EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1 = "throughput_full_mappo_v17zza10_phase0_selective_power_suppression_v1"
 EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB_PHASE_AWARE_LOGPROB_V1 = "throughput_full_mappo_v17zzb_phase_aware_logprob_v1"
 EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB2_PHASE0_POSITIVE_EDIT_GUARD_V1 = "throughput_full_mappo_v17zzb2_phase0_positive_edit_guard_v1"
 EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB3_PHASE0_GLOBAL_TP_OBJECTIVE_V1 = "throughput_full_mappo_v17zzb3_phase0_global_tp_objective_v1"
@@ -351,6 +357,12 @@ EXPERIMENT_CHOICES = [
     EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA2_EMBB_QOS_INTERCELL_PHASE0_CONSTRAINED_V1,
     EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA3_EMBB_QOS_GLOBAL_CONSEQUENCE_OBS_V1,
     EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA4_PHASE0_CONSEQUENCE_REWARD_V1,
+    EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+    EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1,
+    EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+    EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+    EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+    EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1,
     EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB_PHASE_AWARE_LOGPROB_V1,
     EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB2_PHASE0_POSITIVE_EDIT_GUARD_V1,
     EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB3_PHASE0_GLOBAL_TP_OBJECTIVE_V1,
@@ -652,6 +664,40 @@ def normalize_experiment_line(line: str | None) -> str:
         "v17zza4_phase0_consequence_reward_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA4_PHASE0_CONSEQUENCE_REWARD_V1,
         "v17zza4_phase0_consequence_reward": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA4_PHASE0_CONSEQUENCE_REWARD_V1,
         "v17zza4": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA4_PHASE0_CONSEQUENCE_REWARD_V1,
+        "throughput_full_mappo_v17zza5_phasea_refinement_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+        "tp_full_mappo_v17zza5_phasea_refinement_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+        "v17zza5_phasea_refinement_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+        "v17zza5_phasea_refinement": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+        "v17zza5": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+        "throughput_full_mappo_v17zza6_phase0_power_first_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1,
+        "tp_full_mappo_v17zza6_phase0_power_first_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1,
+        "v17zza6_phase0_power_first_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1,
+        "v17zza6_phase0_power_first": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1,
+        "v17zza6": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1,
+        "throughput_full_mappo_v17zza7_phase0_bounded_scale_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+        "tp_full_mappo_v17zza7_phase0_bounded_scale_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+        "v17zza7_phase0_bounded_scale_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+        "v17zza7_phase0_bounded_scale": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+        "v17zza7": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+        "phase0_bounded_scale": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+        "throughput_full_mappo_v17zza8_phase0_bounded_scale_intercell_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+        "tp_full_mappo_v17zza8_phase0_bounded_scale_intercell_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+        "v17zza8_phase0_bounded_scale_intercell_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+        "v17zza8_phase0_bounded_scale_intercell": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+        "v17zza8": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+        "phase0_bounded_scale_intercell": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+        "throughput_full_mappo_v17zza9_phase0_selective_bounded_scale_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+        "tp_full_mappo_v17zza9_phase0_selective_bounded_scale_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+        "v17zza9_phase0_selective_bounded_scale_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+        "v17zza9_phase0_selective_bounded_scale": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+        "v17zza9": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+        "phase0_selective_bounded_scale": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+        "throughput_full_mappo_v17zza10_phase0_selective_power_suppression_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1,
+        "tp_full_mappo_v17zza10_phase0_selective_power_suppression_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1,
+        "v17zza10_phase0_selective_power_suppression_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1,
+        "v17zza10_phase0_selective_power_suppression": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1,
+        "v17zza10": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1,
+        "phase0_selective_power_suppression": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1,
         "throughput_full_mappo_v17zzb_phase_aware_logprob_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB_PHASE_AWARE_LOGPROB_V1,
         "tp_full_mappo_v17zzb_phase_aware_logprob_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB_PHASE_AWARE_LOGPROB_V1,
         "v17zzb_phase_aware_logprob_v1": EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB_PHASE_AWARE_LOGPROB_V1,
@@ -1036,6 +1082,10 @@ EXPERIMENT_PHASE0_JOINT_FULL_POWER_SERVICE_INTERFERENCE_REPAIR_V8_MAPPO_MIX73_DO
         EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA2_EMBB_QOS_INTERCELL_PHASE0_CONSTRAINED_V1: "Throughput-Full MAPPO v17zza2 eMBB QoS Intercell-Aware Phase0-Constrained v1",
         EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA3_EMBB_QOS_GLOBAL_CONSEQUENCE_OBS_V1: "Throughput-Full MAPPO v17zza3 eMBB QoS Global-Consequence-Obs v1",
         EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA4_PHASE0_CONSEQUENCE_REWARD_V1: "Throughput-Full MAPPO v17zza4 Phase0 Consequence-Reward v1",
+        EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1: "Throughput-Full MAPPO v17zza7 Phase0 Bounded-Scale v1",
+        EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1: "Throughput-Full MAPPO v17zza8 Phase0 Bounded-Scale Intercell v1",
+        EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1: "Throughput-Full MAPPO v17zza9 Phase0 Selective Bounded-Scale v1",
+        EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1: "Throughput-Full MAPPO v17zza10 Phase0 Selective Power Suppression v1",
         EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB_PHASE_AWARE_LOGPROB_V1: "Throughput-Full MAPPO v17zzb Phase-Aware-LogProb v1",
         EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB2_PHASE0_POSITIVE_EDIT_GUARD_V1: "Throughput-Full MAPPO v17zzb2 Phase0 Positive-Edit Guard v1",
         EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZB3_PHASE0_GLOBAL_TP_OBJECTIVE_V1: "Throughput-Full MAPPO v17zzb3 Phase0 Global-TP Objective v1",
@@ -4892,6 +4942,83 @@ def apply_experiment_preset(cfg: SRMAPPOConfig, line: str | None) -> SRMAPPOConf
 
         return updated
 
+    if normalized == EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1:
+        updated = apply_experiment_preset(
+            updated,
+            EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA_EMBB_QOS_REBALANCE_V1,
+        )
+        updated.training.experiment_line = normalized
+        updated.training.run_name = "sr_mappo_tp_full_mappo_v17zza5_phasea_refinement_v1"
+
+        # Keep the robust v17zza Phase-0 backbone, but make Phase-A care a bit
+        # more about eMBB damage and transmit power so we can tighten the
+        # admission frontier without destabilizing URLLC success outright.
+        updated.reward.embb_damage_weight = 0.75
+        updated.reward.power_penalty_scale = 0.65
+        updated.reward.power_penalty_soft_budget = 0.62
+        updated.reward.power_penalty_use_squared_hinge = True
+        updated.reward.urllc_tx_power_penalty_scale = max(
+            float(getattr(updated.reward, "urllc_tx_power_penalty_scale", 0.0) or 0.0),
+            0.010,
+        )
+        updated.reward.overlay_power_surcharge_weight = max(
+            float(getattr(updated.reward, "overlay_power_surcharge_weight", 0.0) or 0.0),
+            0.010,
+        )
+        updated.reward.terminal_urllc_admission_tail_weight_ratio = 0.06
+        updated.reward.step_embb_deficit_weight = 0.03
+
+        return updated
+
+    if normalized == EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA6_PHASE0_POWER_FIRST_V1:
+        updated = apply_experiment_preset(
+            updated,
+            EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+        )
+        updated.training.experiment_line = normalized
+        updated.training.run_name = "sr_mappo_tp_full_mappo_v17zza6_phase0_power_first_v1"
+
+        # Keep strict per-user power caps by never exceeding 1.0x, but move
+        # Phase-0 power into the more learnable user-budget-weight space so PPO
+        # can redistribute power across a user's RBs instead of only nudging
+        # near-identity per-RB scales.
+        updated.env.learn_embb_baseline = True
+        updated.env.learn_phase0_embb_power = True
+        updated.env.phase0_embb_power_parameterization = "user_budget_weight"
+        updated.env.phase0_fixed_total_user_power_split = False
+        updated.env.allow_phase_a_embb_power_adjustment = False
+
+        # Keep owner rewrites very small so this line is primarily a Phase-0
+        # power-learning study rather than another owner-search experiment.
+        updated.env.phase0_owner_guard_enabled = True
+        updated.env.phase0_owner_mask_pruning_enabled = True
+        updated.env.phase0_owner_positive_only_gate_enabled = True
+        updated.env.phase0_owner_max_change_ratio = 0.05
+        updated.env.phase0_owner_change_ratio_start = 0.05
+        updated.env.phase0_owner_change_ratio_end = 0.05
+
+        updated.action.embb_power_delta_limit = 0.35
+        updated.env.embb_power_scale_min = 0.65
+        updated.env.embb_power_scale_max = 1.00
+
+        # Phase-0 reward: throughput first, then protect min-rate semantics.
+        # Do not add separate service/intercell terms here; let power improve
+        # those only insofar as they translate into better rate / fewer blocked
+        # users under the hard min-rate semantics.
+        updated.reward.planning_embb_rate_weight = 0.65
+        updated.reward.planning_embb_service_weight = 0.0
+        updated.reward.planning_embb_min_rate_weight = 0.85
+        updated.reward.planning_embb_fairness_weight = 0.0
+        updated.reward.planning_cell_edge_weight = 0.0
+        updated.reward.planning_phase0_intercell_penalty_weight = 0.0
+        updated.reward.planning_phase0_total_power_penalty_weight = 0.0
+        updated.reward.planning_phase0_positive_power_delta_penalty_weight = 0.0
+        updated.reward.planning_phase0_blocked_user_penalty_weight = 0.40
+        updated.reward.planning_phase0_partial_minrate_penalty_weight = 1.20
+        updated.reward.planning_phase0_near_zero_user_penalty_weight = 0.0
+
+        return updated
+
     if normalized == EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA1_EMBB_QOS_INTERCELL_AWARE_V1:
         updated = apply_experiment_preset(
             updated,
@@ -5517,6 +5644,147 @@ def apply_experiment_preset(cfg: SRMAPPOConfig, line: str | None) -> SRMAPPOConf
         updated.training.light_eval_every = 50
         updated.training.checkpoint_every = 50
         updated.training.total_iterations = 2000
+
+        return updated
+
+    if normalized == EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1:
+        updated = apply_experiment_preset(
+            updated,
+            EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA5_PHASEA_REFINEMENT_V1,
+        )
+        updated.training.experiment_line = normalized
+        updated.training.run_name = "sr_mappo_tp_full_mappo_v17zza7_phase0_bounded_scale_v1"
+
+        # Keep the strong zza / zza5 backbone, but replace the narrow delta-scale
+        # Phase-0 power head with a directly learnable bounded down-scaling head.
+        updated.env.learn_embb_baseline = True
+        updated.env.learn_phase0_embb_power = True
+        updated.env.phase0_embb_power_parameterization = "bounded_scale"
+        updated.env.phase0_fixed_total_user_power_split = False
+        updated.env.allow_phase_a_embb_power_adjustment = False
+
+        # Preserve the original owner-learning behavior so this line isolates
+        # the effect of the new Phase-0 power parameterization.
+        updated.action.embb_power_delta_limit = 0.0
+        updated.env.embb_power_scale_min = 0.60
+        updated.env.embb_power_scale_max = 1.00
+
+        # Reward still stays eMBB-first, but we strengthen the min-rate semantics
+        # so that lowering power is only useful when it improves global throughput
+        # without creating extra blocked users.
+        updated.reward.planning_embb_rate_weight = 0.45
+        updated.reward.planning_embb_service_weight = 0.0
+        updated.reward.planning_embb_min_rate_weight = 0.35
+        updated.reward.planning_phase0_blocked_user_penalty_weight = 1.10
+        updated.reward.planning_phase0_partial_minrate_penalty_weight = 1.30
+        updated.reward.planning_phase0_intercell_penalty_weight = 0.0
+        updated.reward.planning_phase0_total_power_penalty_weight = 0.0
+
+        return updated
+
+    if normalized == EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1:
+        updated = apply_experiment_preset(
+            updated,
+            EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA7_PHASE0_BOUNDED_SCALE_V1,
+        )
+        updated.training.experiment_line = normalized
+        updated.training.run_name = "sr_mappo_tp_full_mappo_v17zza8_phase0_bounded_scale_intercell_v1"
+
+        # Keep zza7's direct bounded down-scaling head, but make Phase-0 reward
+        # explicitly sensitive to the network-wide interference cost of holding
+        # every RB close to full power under full spectrum reuse.
+        updated.env.learn_embb_baseline = True
+        updated.env.learn_phase0_embb_power = True
+        updated.env.phase0_embb_power_parameterization = "bounded_scale"
+        updated.env.phase0_fixed_total_user_power_split = False
+        updated.env.allow_phase_a_embb_power_adjustment = False
+
+        updated.action.embb_power_delta_limit = 0.0
+        updated.env.embb_power_scale_min = 0.60
+        updated.env.embb_power_scale_max = 1.00
+
+        # Throughput and min-rate still dominate.  Intercell is only a light
+        # guardrail so the policy can discover beneficial down-scaling without
+        # collapsing into a pure low-power objective.
+        updated.reward.planning_embb_rate_weight = 0.70
+        updated.reward.planning_embb_service_weight = 0.0
+        updated.reward.planning_embb_min_rate_weight = 0.45
+        updated.reward.planning_phase0_blocked_user_penalty_weight = 1.20
+        updated.reward.planning_phase0_partial_minrate_penalty_weight = 1.40
+        updated.reward.planning_phase0_intercell_penalty_weight = 0.12
+        updated.reward.planning_phase0_intercell_over_noise_normalizer = 1.2e4
+        updated.reward.planning_phase0_total_power_penalty_weight = 0.0
+        updated.reward.planning_phase0_positive_power_delta_penalty_weight = 0.0
+
+        return updated
+
+    if normalized == EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1:
+        updated = apply_experiment_preset(
+            updated,
+            EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA8_PHASE0_BOUNDED_SCALE_INTERCELL_V1,
+        )
+        updated.training.experiment_line = normalized
+        updated.training.run_name = "sr_mappo_tp_full_mappo_v17zza9_phase0_selective_bounded_scale_v1"
+
+        # Keep bounded_scale and intercell-awareness, but do NOT narrow the
+        # action range. We want to test whether reward rebalancing alone can
+        # teach selective power control, rather than constraining the policy
+        # into mild down-scaling by hand.
+        updated.env.learn_embb_baseline = True
+        updated.env.learn_phase0_embb_power = True
+        updated.env.phase0_embb_power_parameterization = "bounded_scale"
+        updated.env.phase0_fixed_total_user_power_split = False
+        updated.env.allow_phase_a_embb_power_adjustment = False
+
+        updated.action.embb_power_delta_limit = 0.0
+        updated.env.embb_power_scale_min = 0.60
+        updated.env.embb_power_scale_max = 1.00
+
+        # Re-bias toward throughput/QoS, with only a mild intercell price.
+        updated.reward.planning_embb_rate_weight = 0.95
+        updated.reward.planning_embb_service_weight = 0.0
+        updated.reward.planning_embb_min_rate_weight = 0.55
+        updated.reward.planning_phase0_blocked_user_penalty_weight = 1.30
+        updated.reward.planning_phase0_partial_minrate_penalty_weight = 1.55
+        updated.reward.planning_phase0_intercell_penalty_weight = 0.06
+        updated.reward.planning_phase0_intercell_over_noise_normalizer = 1.2e4
+        updated.reward.planning_phase0_total_power_penalty_weight = 0.0
+        updated.reward.planning_phase0_positive_power_delta_penalty_weight = 0.0
+
+        return updated
+
+    if normalized == EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA10_PHASE0_SELECTIVE_POWER_SUPPRESSION_V1:
+        updated = apply_experiment_preset(
+            updated,
+            EXPERIMENT_THROUGHPUT_FULL_MAPPO_V17ZZA9_PHASE0_SELECTIVE_BOUNDED_SCALE_V1,
+        )
+        updated.training.experiment_line = normalized
+        updated.training.run_name = "sr_mappo_tp_full_mappo_v17zza10_phase0_selective_power_suppression_v1"
+
+        updated.env.learn_embb_baseline = True
+        updated.env.learn_phase0_embb_power = True
+        updated.env.phase0_embb_power_parameterization = "bounded_scale"
+        updated.env.phase0_fixed_total_user_power_split = False
+        updated.env.allow_phase_a_embb_power_adjustment = False
+        updated.env.include_phase0_selective_power_obs = True
+
+        updated.action.embb_power_delta_limit = 0.0
+        updated.env.embb_power_scale_min = 0.60
+        updated.env.embb_power_scale_max = 1.00
+
+        updated.reward.planning_embb_rate_weight = 0.95
+        updated.reward.planning_embb_service_weight = 0.0
+        updated.reward.planning_embb_min_rate_weight = 0.55
+        updated.reward.planning_phase0_blocked_user_penalty_weight = 1.30
+        updated.reward.planning_phase0_partial_minrate_penalty_weight = 1.55
+        updated.reward.planning_phase0_intercell_penalty_weight = 0.04
+        updated.reward.planning_phase0_intercell_over_noise_normalizer = 1.2e4
+        updated.reward.planning_phase0_total_power_penalty_weight = 0.0
+        updated.reward.planning_phase0_positive_power_delta_penalty_weight = 0.0
+        updated.reward.planning_phase0_safe_margin_ratio = 1.35
+        updated.reward.planning_phase0_safe_user_power_penalty_weight = 0.20
+        updated.reward.planning_phase0_safe_user_intercell_penalty_weight = 0.28
+        updated.reward.planning_phase0_selective_intercell_over_noise_normalizer = 8.0e3
 
         return updated
 

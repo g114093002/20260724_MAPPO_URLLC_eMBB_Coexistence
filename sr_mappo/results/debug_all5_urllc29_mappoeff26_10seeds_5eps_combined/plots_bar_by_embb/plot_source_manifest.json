@@ -1,0 +1,14 @@
+{
+  "source_dirs": [
+    "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_all5_urllc29_mappoeff26_embb10_10seeds_5eps",
+    "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_all5_urllc29_mappoeff26_embb20_10seeds_5eps",
+    "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_all5_urllc29_mappoeff26_embb30_10seeds_5eps"
+  ],
+  "mappo_override_dirs": [
+    "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_mappo_only_urllc29_eff26_embb10_10seeds_5eps",
+    "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_mappo_only_urllc29_eff26_embb20_10seeds_5eps",
+    "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_mappo_only_urllc29_eff26_embb30_10seeds_5eps"
+  ],
+  "combined_per_run_results": "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_all5_urllc29_mappoeff26_10seeds_5eps_combined\\per_run_results.csv",
+  "plots_root": "D:\\URLLC_eMBB_Coexisting\\sr_mappo\\results\\debug_all5_urllc29_mappoeff26_10seeds_5eps_combined\\plots_bar_by_embb"
+}

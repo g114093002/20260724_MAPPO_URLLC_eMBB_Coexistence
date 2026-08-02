@@ -1,7 +1,7 @@
 """Shared dataclasses and constants for the SR-MAPPO package."""
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -82,6 +82,7 @@ class CandidatePacket:
     base_embb_signal_power: float = 0.0
     base_embb_intercell_power: float = 0.0
     rb_index: int = -1
+    overlay_search_trace: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def best_mode(self) -> int:

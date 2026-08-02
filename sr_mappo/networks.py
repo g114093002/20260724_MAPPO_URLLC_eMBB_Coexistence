@@ -39,6 +39,8 @@ class PolicyStepOutput:
     actor_hidden: torch.Tensor
     critic_hidden: torch.Tensor
     value: torch.Tensor
+    mode_logits: torch.Tensor
+    packet_logits: torch.Tensor
     best_mode_logits: torch.Tensor
     overlay_feasible_logit: torch.Tensor
     embb_owner_logits: Optional[torch.Tensor] = None
@@ -280,13 +282,29 @@ class SRMAPPOActorCritic(nn.Module):
             getattr(self, "phase_a_embb_power_enabled", getattr(self.cfg.env, "allow_phase_a_embb_power_adjustment", False))
         )
 
+    def _phase0_embb_power_parameterization(self) -> str:
+        return str(
+            getattr(self.cfg.env, "phase0_embb_power_parameterization", "delta_scale") or "delta_scale"
+        ).strip().lower()
+
     def _phase0_embb_power_uses_user_budget_weight(self) -> bool:
-        mode = str(getattr(self.cfg.env, "phase0_embb_power_parameterization", "delta_scale") or "delta_scale").strip().lower()
-        return bool(mode == "user_budget_weight")
+        return bool(self._phase0_embb_power_parameterization() == "user_budget_weight")
+
+    def _phase0_embb_power_uses_bounded_scale(self) -> bool:
+        return bool(self._phase0_embb_power_parameterization() == "bounded_scale")
+
+    def _phase0_embb_power_bounded_scale_transform(self, pre_tanh: torch.Tensor) -> torch.Tensor:
+        scale_min = float(getattr(self.cfg.env, "embb_power_scale_min", 0.0) or 0.0)
+        scale_max = float(getattr(self.cfg.env, "embb_power_scale_max", 1.0) or 1.0)
+        if scale_max <= scale_min + 1.0e-9:
+            return torch.full_like(pre_tanh, fill_value=scale_max)
+        return scale_min + (scale_max - scale_min) * torch.sigmoid(pre_tanh)
 
     def _phase0_embb_power_action_transform(self, pre_tanh: torch.Tensor) -> torch.Tensor:
         if self._phase0_embb_power_uses_user_budget_weight():
             return torch.sigmoid(pre_tanh)
+        if self._phase0_embb_power_uses_bounded_scale():
+            return self._phase0_embb_power_bounded_scale_transform(pre_tanh)
         return torch.tanh(pre_tanh)
 
     def _apply_embb_power_output_transform(
@@ -295,13 +313,17 @@ class SRMAPPOActorCritic(nn.Module):
         planning_active: Optional[torch.Tensor],
     ) -> torch.Tensor:
         if not self._phase0_embb_power_uses_user_budget_weight():
-            return torch.tanh(pre_tanh)
+            if not self._phase0_embb_power_uses_bounded_scale():
+                return torch.tanh(pre_tanh)
         planning_mask = (
             planning_active.to(dtype=torch.bool)
             if planning_active is not None
             else torch.ones(pre_tanh.shape[0], dtype=torch.bool, device=pre_tanh.device)
         )
-        planning_out = torch.sigmoid(pre_tanh)
+        if self._phase0_embb_power_uses_user_budget_weight():
+            planning_out = torch.sigmoid(pre_tanh)
+        else:
+            planning_out = self._phase0_embb_power_bounded_scale_transform(pre_tanh)
         phase_a_out = torch.tanh(pre_tanh)
         return torch.where(planning_mask.unsqueeze(-1), planning_out, phase_a_out)
 
@@ -592,6 +614,8 @@ class SRMAPPOActorCritic(nn.Module):
             actor_hidden=next_actor_hidden,
             critic_hidden=next_critic_hidden,
             value=value,
+            mode_logits=mode_logits,
+            packet_logits=packet_logits,
             best_mode_logits=best_mode_logits,
             overlay_feasible_logit=overlay_feasible_logit,
             embb_owner_logits=embb_owner_logits,

@@ -169,6 +169,12 @@ def _build_env(cfg: SRMAPPOConfig, component_overrides: Optional[Dict[str, Dict[
         sys_cfg.refresh_derived_params()
     if channel_uses_override is not None:
         sys_cfg.channel_uses_per_minislot = int(max(channel_uses_override, 1))
+    power_cap_scale = float(getattr(cfg.env, "baseline_embb_power_cap_scale", 1.0) or 1.0)
+    if power_cap_scale <= 0.0:
+        raise ValueError("baseline_embb_power_cap_scale must be positive.")
+    if not math.isclose(power_cap_scale, 1.0, rel_tol=0.0, abs_tol=1.0e-12):
+        db_offset = 10.0 * math.log10(power_cap_scale)
+        embb_cfg.power_limits = [float(limit_dbm) + db_offset for limit_dbm in list(embb_cfg.power_limits)]
     sim_cfg.verbose = False
     sim_cfg.plot_results = False
     return SRMAPPOPhaseAEnv(sys_cfg, urllc_cfg, embb_cfg, algo_cfg, sim_cfg, cfg)
@@ -227,7 +233,11 @@ def _planning_baseline_action(env: SRMAPPOPhaseAEnv, obs: AgentObservation) -> H
     return env._planning_owner_action_for_baseline(obs, baseline_policy)
 
 
-def _feasible_mode_packet_pairs(obs: AgentObservation, allowed_modes: Iterable[int]) -> List[Tuple[int, int, CandidatePacket]]:
+def _feasible_mode_packet_pairs(
+    env: SRMAPPOPhaseAEnv,
+    obs: AgentObservation,
+    allowed_modes: Iterable[int],
+) -> List[Tuple[int, int, CandidatePacket]]:
     mode_mask = np.asarray(obs.masks.mode_mask, dtype=float)
     packet_mask = np.asarray(obs.masks.packet_mask, dtype=float)
     feasible: List[Tuple[int, int, CandidatePacket]] = []
@@ -240,7 +250,7 @@ def _feasible_mode_packet_pairs(obs: AgentObservation, allowed_modes: Iterable[i
                 or mode >= packet_mask.shape[0]
                 or packet_option >= packet_mask.shape[1]
                 or packet_mask[mode, packet_option] <= 0.5
-                or not candidate.is_mode_feasible(mode)
+                or not env._is_effective_mode_feasible(candidate, mode)
             ):
                 continue
             feasible.append((packet_option, mode, candidate))
@@ -285,7 +295,7 @@ def _greedy_gate_mode_packet_pairs(
             and packet_option < packet_mask.shape[1]
             and mode_mask[MODE_OVERLAY] > 0.5
             and packet_mask[MODE_OVERLAY, packet_option] > 0.5
-            and candidate.is_mode_feasible(MODE_OVERLAY)
+            and env._is_effective_mode_feasible(candidate, MODE_OVERLAY)
         ):
             overlay_tp = float(
                 env._global_embb_throughput_if_apply_candidate_cell(
@@ -307,7 +317,7 @@ def _greedy_gate_mode_packet_pairs(
             and packet_option < packet_mask.shape[1]
             and mode_mask[MODE_PUNCTURE] > 0.5
             and packet_mask[MODE_PUNCTURE, packet_option] > 0.5
-            and candidate.is_mode_feasible(MODE_PUNCTURE)
+            and env._is_effective_mode_feasible(candidate, MODE_PUNCTURE)
         ):
             puncture_tp = float(
                 env._global_embb_throughput_if_apply_candidate_cell(
@@ -450,7 +460,7 @@ def _select_best_mode_for_candidate(
 ) -> Optional[Tuple[int, Tuple[float, ...], float]]:
     best: Optional[Tuple[int, Tuple[float, ...], float]] = None
     for mode in allowed_modes:
-        if not candidate.is_mode_feasible(int(mode)):
+        if not env._is_effective_mode_feasible(candidate, int(mode)):
             continue
         global_embb_throughput = float(global_embb_evaluator(candidate, int(mode)))
         rank = _mode_rank_tuple(
@@ -486,7 +496,7 @@ def _minislot_global_matching_actions(
     current_minislot, current_rb = env._current_cell()
     for uav_idx, agent_id in enumerate(env.agent_ids):
         obs = observations[agent_id]
-        feasible = _feasible_mode_packet_pairs(obs, allowed_modes)
+        feasible = _feasible_mode_packet_pairs(env, obs, allowed_modes)
         if float(overlay_retention_threshold) > 0.0:
             feasible = [
                 (packet_option, mode, candidate)
@@ -617,7 +627,7 @@ def _random_policy_actions(
             packet_ids=[int(packet_id)],
         )
         candidate = next((item for item in candidates if int(item.packet_id) == int(packet_id)), None)
-        if candidate is None or not bool(candidate.is_mode_feasible(int(mode))):
+        if candidate is None or not bool(env._is_effective_mode_feasible(candidate, int(mode))):
             actions[agent_id] = HybridAction(mode=MODE_KEEP, packet_option=0, power_delta=0.0)
             resolved[agent_id] = _keep_shielded_action()
         else:
@@ -662,7 +672,7 @@ def _naive_random_action_and_resolution(
         and mode < packet_mask.shape[0]
         and packet_option < packet_mask.shape[1]
         and packet_mask[mode, packet_option] > 0.5
-        and candidate.is_mode_feasible(mode)
+        and env._is_effective_mode_feasible(candidate, mode)
     )
     if not locally_feasible:
         keep = HybridAction(mode=MODE_KEEP, packet_option=0, power_delta=0.0)
@@ -788,7 +798,7 @@ def _best_sequential_entry(
         if str(agent_id) in selected_agents:
             continue
         obs = observations[agent_id]
-        for packet_option, mode, candidate in _feasible_mode_packet_pairs(obs, allowed_modes):
+        for packet_option, mode, candidate in _feasible_mode_packet_pairs(env, obs, allowed_modes):
             if (
                 int(mode) == MODE_OVERLAY
                 and float(overlay_retention_threshold) > 0.0
@@ -1204,7 +1214,7 @@ def _sequential_random_scheduler_actions(
                 if str(agent_id) in selected_agents:
                     continue
                 obs = observations[agent_id]
-                for packet_option, mode, candidate in _feasible_mode_packet_pairs(obs, (MODE_OVERLAY, MODE_PUNCTURE)):
+                for packet_option, mode, candidate in _feasible_mode_packet_pairs(env, obs, (MODE_OVERLAY, MODE_PUNCTURE)):
                     if int(candidate.packet_id) in used_packets:
                         continue
                     feasible_entries.append((str(agent_id), int(uav_idx), int(packet_option), candidate, int(mode)))
@@ -1519,6 +1529,8 @@ def _log_resolved_admission_damage_samples(
         mode_int = int(shielded.action.mode)
         if mode_int not in {MODE_OVERLAY, MODE_PUNCTURE}:
             continue
+        if not bool(env._is_effective_mode_feasible(shielded.candidate, mode_int)):
+            continue
         admitted_items.append((int(agent_idx), int(rb), shielded.candidate, mode_int))
     for agent_idx, agent_id in enumerate(env.agent_ids):
         if str(agent_id) in seen_agent_ids:
@@ -1528,6 +1540,8 @@ def _log_resolved_admission_damage_samples(
             continue
         mode_int = int(shielded.action.mode)
         if mode_int not in {MODE_OVERLAY, MODE_PUNCTURE}:
+            continue
+        if not bool(env._is_effective_mode_feasible(shielded.candidate, mode_int)):
             continue
         admitted_items.append((int(agent_idx), int(rb), shielded.candidate, mode_int))
     if not admitted_items:
@@ -2292,6 +2306,12 @@ def _load_mappo_model(
     model_cfg.env.urllc_arrival_mode = str(getattr(cfg.env, "urllc_arrival_mode", "bernoulli") or "bernoulli")
     model_cfg.env.urllc_bernoulli_tx_prob = float(
         getattr(cfg.env, "urllc_bernoulli_tx_prob", 0.5) or 0.5
+    )
+    # Honor compare/eval-time URLLC execution cap even when the model is loaded
+    # from a checkpoint config. This is intentionally caller-side so we can run
+    # the same checkpoint under different report-time power-cap settings.
+    model_cfg.shield.effective_urllc_power_cap_w = float(
+        getattr(getattr(cfg, "shield", None), "effective_urllc_power_cap_w", 0.0) or 0.0
     )
     _enable_phase_a_joint_minrate_protection(model_cfg)
     env = _build_env(model_cfg, component_overrides=component_overrides)
